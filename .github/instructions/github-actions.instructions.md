@@ -7,8 +7,8 @@ applyTo: ".github/workflows/**"
 
 The existing workflows are the pattern reference — read them before writing one. This file only holds what is not discoverable or enforced there.
 
-- Pin third-party actions to a full commit SHA with a version comment.
-  Exception: `nais/*` actions use stable semver tags.
+- Pin all third-party actions, including `nais/*`, to a full commit SHA with
+  a version comment.
 - Explicit least-privilege `permissions` per workflow/job, `timeout-minutes`
   on every job, `concurrency` on deploys. Never `permissions: write-all`.
 - Images are built with Jib via `nais/login` — not `nais/docker-build-push`.
