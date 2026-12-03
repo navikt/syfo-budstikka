@@ -72,7 +72,7 @@ jobs:
 
       - name: Login GAR (Google Artifact Registry)
         id: login
-        uses: nais/login@v0 # internal Nav-action; sets up GAR-auth and provides registry output
+        uses: nais/login@40b72a35a18ddf2ad74b632461139ab838cc2a2f # v0; internal Nav-action; sets up GAR-auth and provides registry output
         with:
           team: team-esyfo
 

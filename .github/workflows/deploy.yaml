@@ -47,7 +47,7 @@ jobs:
 
       - name: Login GAR (Google Artifact Registry)
         id: login
-        uses: nais/login@v0 # internal Nav-action; sets up GAR-auth and provides registry output
+        uses: nais/login@40b72a35a18ddf2ad74b632461139ab838cc2a2f # v0; internal Nav-action; sets up GAR-auth and provides registry output
         with:
           team: team-esyfo
 
@@ -70,7 +70,7 @@ jobs:
           echo "image_ref=$IMAGE_REPOSITORY@$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Attest and sign image (SLSA + cosign)
-        uses: nais/attest-sign@v2.1.9 # internal Nav-action; preserves SLSA guarantee from nais/docker-build-push
+        uses: nais/attest-sign@bd2c77d4b9823efbb63458e643ea4d5acab15734 # v2.1.9; internal Nav-action; preserves SLSA guarantee from nais/docker-build-push
         with:
           image_ref: ${{ steps.build-image.outputs.image_ref }}
 
