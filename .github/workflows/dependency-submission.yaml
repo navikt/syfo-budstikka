@@ -1,0 +1,39 @@
+name: Dependency submission
+
+# GitHub cannot read Gradle dependencies from the build files, so Dependabot raises no security
+# alerts for them unless CI submits the dependency graph. Only the libraries the app runs with in
+# prod are submitted: runtimeClasspath, without the build-logic included build (Gradle plugins).
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-submission-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Submit Gradle dependency graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # Dependency submission API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25" # should match the config in libs.versions.toml file
+
+      - uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          dependency-graph-include-configurations: "runtimeClasspath"
+          dependency-graph-exclude-projects: ":build-logic"
