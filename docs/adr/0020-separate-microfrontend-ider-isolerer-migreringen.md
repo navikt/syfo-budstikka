@@ -3,4 +3,4 @@
 Status: Besluttet
 Dato: 2026-12-04
 
-Den gamle kombinerte `syfo-dialog`-microfrontenden får kjøre ferdig mens nye produsenter tar i bruk separate ID-er: `syfo-motebehov` for møtebehov og `syfo-dialogmote` for dialogmøte. Siden Budstikka ordner synlighetskommandoer per person og microfrontend-ID, hindrer dette at gamle og nye produsenter skjuler hverandres flater. Møtebehov migreres først med målrettet backfill; dialogmøte-cutover venter til synlighet ved flere samtidige møter er avklart.
+Den gamle kombinerte `syfo-dialog`-microfrontenden får kjøre ferdig mens nye produsenter tar i bruk separate ID-er: `syfo-motebehov` for møtebehov fra syfomotebehov og `syfo-dialogmote` for dialogmøte fra isdialogmote. Budstikka ordner beslutninger og kansellerer ventende planlagte skjulinger per person og microfrontend-ID, så separate ID-er hindrer at gamle og nye produsenter påvirker hverandres kort. Møtebehov migreres først med målrettet backfill. Dialogmøte-cutover venter til visning og synlighet ved flere samtidige møter er avklart i [#417](https://github.com/navikt/syfo-budstikka/issues/417).

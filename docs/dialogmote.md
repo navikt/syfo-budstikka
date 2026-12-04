@@ -45,9 +45,9 @@ Den gamle `syfo-dialog`-microfrontenden viser dialogmøte eller møtebehov. Den 
 - `syfo-dialogmote` for dialogmøte, med isdialogmote som produsent.
 - `syfo-motebehov` for møtebehov, med syfomotebehov som produsent.
 
-De nye produsentene må ikke bruke `syfo-dialog` mens gamle produsenter fortsatt kan sende kommandoer. Budstikka ordner og kansellerer synlighetskommandoer per person og microfrontend-ID, ikke per møte. Separate ID-er hindrer derfor at gammel og ny styring påvirker samme kort.
+De nye produsentene må ikke bruke `syfo-dialog` mens gamle produsenter fortsatt kan sende kommandoer. Budstikka ordner beslutninger per person og microfrontend-ID, ikke per møte. En nyere kommando kansellerer bare en ventende planlagt skjuling som ennå ikke er blitt en leveranse. Rekkefølgen mellom leveranser som allerede er laget, er ikke garantert ved retry; se [sende-varsler.md](sende-varsler.md#opprett-og-lukk). Med separate ID-er påvirker kommandoer for det ene kortet aldri det andre.
 
-Møtebehov-sporet flyttes først, med målrettet backfill av eksisterende møtebehovsynlighet. Filter og resultat må verifiseres før backfill kjøres. Dialogmøteflaten tas ikke i bruk før visning og synlighet ved flere samtidige møter er avklart i [#417](https://github.com/navikt/syfo-budstikka/issues/417). Dagens sykmeldtflater viser ett møte: både dialogmote-frontend (`DialogmoteData.moteinnkalling`) og microfrontenden bygger panelet på siste brev, ikke på en liste over møter. Ikke utled en regel for `visibleUntil` eller skjuling per møte fra dette dokumentet.
+Møtebehov-sporet flyttes først, med målrettet backfill av eksisterende møtebehovsynlighet. Filter og resultat må verifiseres før backfill kjøres. Dialogmøteflaten tas ikke i bruk før visning og synlighet ved flere samtidige møter er avklart i [#417](https://github.com/navikt/syfo-budstikka/issues/417). Dagens sykmeldtflater viser høyst ett dialogmøtepanel: både dialogmote-frontend (`DialogmoteData.moteinnkalling`) og microfrontenden velger det ut fra siste relevante brev, der `REFERAT_ENDRET` er utelatt, ikke fra en liste over møter. Ikke utled en regel for `visibleUntil` eller skjuling per møte fra dette dokumentet.
 
 ## Nærmeste leder
 
