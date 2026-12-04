@@ -602,5 +602,6 @@ private fun nonMicrofrontendPayload(deliveryId: UUID): ClaimedDelivery =
                 personIdentifier = PersonIdentifier("12345678901"),
                 varseltype = Varseltype.BESKJED,
                 text = "Hei",
+                sendingWindow = SendingWindow.ONGOING,
             ),
     )

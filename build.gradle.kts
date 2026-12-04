@@ -1,6 +1,5 @@
 import com.adarshr.gradle.testlogger.theme.ThemeType
 import com.google.cloud.tools.jib.gradle.JibExtension
-import org.gradle.api.tasks.Exec
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 import java.net.URI
 
@@ -62,19 +61,12 @@ kotlin {
 // the Ktor plugin's JRE validation and setupJibLocal path (a Task.project deprecation remains in
 // the Jib plugin's own tasks: upstream, not our code).
 //
-// Jib cannot parse Chainguard's OCI Image Index v1.1 (`artifactType`; an unresolved upstream bug
-// verified against our base). Pre-pull the base to the local Docker daemon, which supports OCI 1.1,
-// and point Jib to the daemon image through the `docker://` reference.
-val pullChainguardBaseImage =
-    tasks.register<Exec>("pullChainguardBaseImage") {
-        group = "jib"
-        description = "Pre-pulls Chainguard base image to the local Docker daemon for Jib."
-        commandLine("docker", "pull", chainguardBaseImage)
-    }
-
+// Jib pulls the base straight from the registry and selects linux/amd64, the production platform.
+// For a native image on an arm64 machine, run:
+// ./gradlew jibDockerBuild -Djib.from.platforms=linux/arm64
 configure<JibExtension> {
     from {
-        image = "docker://$chainguardBaseImage"
+        image = chainguardBaseImage
     }
     to {
         image = "${dockerImageRepository.get()}:${dockerImageTag.get()}"
@@ -84,12 +76,6 @@ configure<JibExtension> {
         ports = listOf("8080")
         jvmFlags = listOf("-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED")
         environment = mapOf("TZ" to "Europe/Oslo")
-    }
-}
-
-listOf("jib", "jibDockerBuild", "jibBuildTar").forEach { jibTask ->
-    tasks.named(jibTask) {
-        dependsOn(pullChainguardBaseImage)
     }
 }
 
