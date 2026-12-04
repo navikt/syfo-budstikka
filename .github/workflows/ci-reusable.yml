@@ -77,8 +77,8 @@ jobs:
           team: team-esyfo
 
       # Deterministic gate 2: build container-image with Jib WITHOUT push. Catches
-      # base-image-/Jib configuration errors in PR instead of on main-deploy. jibBuildTar pre-pulls
-      # Chainguard base to the docker daemon (docker:// due to OCI 1.1 bug), which is available on the runner.
+      # base-image-/Jib configuration errors in PR instead of on main-deploy. Jib pulls the
+      # Chainguard base from GAR with the nais/login credentials above.
       - name: Build container-image (Jib, no-push)
         run: ./gradlew jibBuildTar --no-daemon
 
