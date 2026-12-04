@@ -59,6 +59,12 @@ Hvordan dialogmøtevarslene sendes gjennom Budstikka, står i
    risiko. Flyter som deler en tilstandsmaskin over flere oppfølgingshendelser
    flyttes sist, alltid på prosessgrense.
 
+### Separate microfrontender for møtebehov og dialogmøte
+
+Den gamle `syfo-dialog`-microfrontenden får kjøre ferdig for eksisterende prosesser. Nye produsenter bruker hver sin ID: `syfo-motebehov` for møtebehov og `syfo-dialogmote` for dialogmøte. Ikke gjenbruk `syfo-dialog` mens gamle produsenter fortsatt kan sende kommandoer. Budstikka ordner kommandoer per person og microfrontend-ID, så separate ID-er isolerer gammel og ny styring.
+
+Flytt møtebehov først, med målrettet backfill av eksisterende møtebehovsynlighet. Verifiser filter og resultat før kjøring. Dialogmøte-cutover venter på avklaring av visning og synlighet når flere møter overlapper; se [#417](https://github.com/navikt/syfo-budstikka/issues/417). Dette er separat fra møtebehov-sporet. Se også [dialogmøteguiden](dialogmote.md#separate-microfrontender) og [ADR 0020](adr/0020-separate-microfrontend-ider-isolerer-migreringen.md).
+
 ## Åpen produktbeslutning: møtebehov
 
 `MotebehovVarselService` sender bare varsel til nærmeste leder når den
