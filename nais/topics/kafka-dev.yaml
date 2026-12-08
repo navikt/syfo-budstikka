@@ -28,4 +28,4 @@ spec:
       access: write
     - team: teamsykefravr
       application: ismeroppfolging
-      access: read
+      access: write
