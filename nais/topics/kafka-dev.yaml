@@ -26,3 +26,6 @@ spec:
     - team: teamsykefravr
       application: isdialogmote
       access: write
+    - team: teamsykefravr
+      application: ismeroppfolging
+      access: write
