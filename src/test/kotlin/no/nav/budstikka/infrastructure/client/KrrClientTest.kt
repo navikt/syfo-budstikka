@@ -46,7 +46,30 @@ class KrrClientTest :
             ) shouldBe true
         }
 
-        test("an ident missing from personer throws sanitized") {
+        test("person_ikke_funnet in feil is interpreted as Reservasjon (cannot be notified digitally)") {
+            KrrClient.parseIsReserved(
+                ident,
+                HttpStatusCode.OK,
+                """{"personer":{},"feil":{"$IDENT":"person_ikke_funnet"}}""",
+            ) shouldBe true
+        }
+
+        test("any other feil code throws sanitized so the row is retried (never the ident or the code)") {
+            val exception =
+                shouldThrow<IllegalStateException> {
+                    KrrClient.parseIsReserved(
+                        ident,
+                        HttpStatusCode.OK,
+                        """{"feil":{"$IDENT":"skjermet"}}""",
+                    )
+                }
+            assertSoftly {
+                exception.message shouldNotContain IDENT
+                exception.message shouldNotContain "skjermet"
+            }
+        }
+
+        test("an ident missing from both personer and feil throws sanitized") {
             val exception =
                 shouldThrow<IllegalStateException> {
                     KrrClient.parseIsReserved(
@@ -69,14 +92,27 @@ class KrrClientTest :
             }
         }
 
-        test("a missing kanVarsles field throws a sanitized exception (never a body containing fnr)") {
-            val exception =
-                shouldThrow<IllegalStateException> {
-                    KrrClient.parseIsReserved(ident, HttpStatusCode.OK, """{"personer":{"$IDENT":{"personident":"$IDENT"}}}""")
+        test("a person without kanVarsles (aktiv=false: IKKE_REGISTRERT or SLETTET in KRR) cannot be notified digitally") {
+            KrrClient.parseIsReserved(
+                ident,
+                HttpStatusCode.OK,
+                """{"personer":{"$IDENT":{"personident":"$IDENT","aktiv":false}}}""",
+            ) shouldBe true
+        }
+
+        test("a person record whose personident is missing or differs from the requested ident throws sanitized") {
+            listOf(
+                """{"aktiv":false}""",
+                """{"personident":"22222222222","aktiv":false}""",
+            ).forEach { record ->
+                val exception =
+                    shouldThrow<IllegalStateException> {
+                        KrrClient.parseIsReserved(ident, HttpStatusCode.OK, """{"personer":{"$IDENT":$record}}""")
+                    }
+                assertSoftly {
+                    exception.message shouldNotContain IDENT
+                    exception.message shouldNotContain "22222222222"
                 }
-            assertSoftly {
-                exception.message shouldContain "200"
-                exception.message shouldNotContain IDENT
             }
         }
 

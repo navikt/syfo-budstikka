@@ -19,9 +19,10 @@ import no.nav.budstikka.infrastructure.client.config.KrrConfig
 import sharedJson
 
 /**
- * Looks up digital contact status in digdir-krr-proxy (`POST /rest/v1/personer`). `kanVarsles == false`
- * means the person cannot receive external varsling, whether because of reservation or missing verified
- * contact details.
+ * Looks up digital contact status in digdir-krr-proxy (`POST /rest/v1/personer`). Only `kanVarsles == true`
+ * allows external varsling. A false or missing `kanVarsles` (missing when the person is not active in KRR)
+ * means reservation or no verified contact details. `person_ikke_funnet` means the same; any other `feil`
+ * code is unexpected for a system token and fails the lookup so the row is retried.
  */
 class KrrClient(
     private val httpClient: HttpClient,
@@ -41,6 +42,8 @@ class KrrClient(
     }
 
     companion object {
+        private const val PERSON_NOT_FOUND = "person_ikke_funnet"
+
         internal fun parseIsReserved(
             ident: PersonIdentifier,
             status: HttpStatusCode,
@@ -54,8 +57,13 @@ class KrrClient(
                     // Do not retain the cause: its message can echo the body, including fnr, in a stacktrace.
                     error("KRR returned an invalid response with status ${status.value}")
                 }
-            val person = response.personer[ident.value] ?: error("KRR response contains no person record for the ident")
-            return !person.kanVarsles
+            response.personer[ident.value]?.let { person ->
+                check(person.personident == ident.value) { "KRR returned a person record for a different ident" }
+                return person.kanVarsles != true
+            }
+            val errorCode = response.feil[ident.value] ?: error("KRR response contains neither personer nor feil for the ident")
+            check(errorCode == PERSON_NOT_FOUND) { "KRR returned an unexpected feil code for the ident" }
+            return true
         }
     }
 }
@@ -68,9 +76,13 @@ internal data class KrrLookupRequest(
 @Serializable
 internal data class KrrLookupResponse(
     val personer: Map<String, KrrPerson> = emptyMap(),
+    val feil: Map<String, String> = emptyMap(),
 )
 
 @Serializable
 internal data class KrrPerson(
-    val kanVarsles: Boolean,
+    // Required by the KRR contract; parseIsReserved checks it against the requested ident.
+    val personident: String,
+    // Omitted by KRR when the person is IKKE_REGISTRERT or SLETTET (aktiv=false).
+    val kanVarsles: Boolean? = null,
 )
