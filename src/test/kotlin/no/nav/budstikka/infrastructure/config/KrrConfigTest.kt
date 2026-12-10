@@ -12,13 +12,13 @@ class KrrConfigTest :
         test("toKrrConfig reads nais platform values") {
             val config =
                 config(
-                    url = "https://digdir-krr-proxy/rest/v1/person",
+                    url = "http://digdir-krr-proxy.team-rocket/rest/v1/personer",
                     scope = "api://dev-gcp.team-rocket.digdir-krr-proxy/.default",
                 ).toKrrConfig()
 
             config shouldBe
                 KrrConfig(
-                    url = "https://digdir-krr-proxy/rest/v1/person",
+                    url = "http://digdir-krr-proxy.team-rocket/rest/v1/personer",
                     scope = "api://dev-gcp.team-rocket.digdir-krr-proxy/.default",
                 )
         }
