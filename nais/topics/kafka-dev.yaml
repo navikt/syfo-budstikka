@@ -29,3 +29,6 @@ spec:
     - team: teamsykefravr
       application: ismeroppfolging
       access: write
+    - team: teamsykefravr
+      application: isoppfolgingsplan
+      access: write
