@@ -48,6 +48,7 @@ internal object LeaseWorkerLogEvents {
             MdcKeys.MAX_ITEM_FAILURE_COUNT to { it.maxItemFailureCount },
             MdcKeys.ERROR_TYPE to { it.errorType },
             MdcKeys.CAUSE_TYPE to { it.causeType },
+            MdcKeys.FAILED_DEPENDENCIES to { it.failedDependencies },
             MdcKeys.DELIVERY_ID to { it.itemFields[MdcKeys.DELIVERY_ID] },
             MdcKeys.DELIVERY_CHANNEL to { it.itemFields[MdcKeys.DELIVERY_CHANNEL] },
             MdcKeys.REFERENCE to { it.itemFields[MdcKeys.REFERENCE] },
@@ -60,6 +61,7 @@ internal data class ClaimedRowFailureContext(
     val maxItemFailureCount: Int,
     val errorType: String,
     val causeType: String?,
+    val failedDependencies: String?,
     val itemFields: Map<String, Any?>,
 )
 
