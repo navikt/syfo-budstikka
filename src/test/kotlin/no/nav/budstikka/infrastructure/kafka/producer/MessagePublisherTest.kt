@@ -1,9 +1,15 @@
 package no.nav.budstikka.infrastructure.kafka.producer
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.TimeoutCancellationException
+import no.nav.budstikka.application.logging.MdcKeys
+import no.nav.budstikka.application.worker.LeaseBudgetDrainer
+import no.nav.budstikka.testsupport.structuredFields
 import org.apache.kafka.clients.producer.Callback
 import org.apache.kafka.clients.producer.MockProducer
 import org.apache.kafka.clients.producer.Producer
@@ -11,8 +17,10 @@ import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.clients.producer.RoundRobinPartitioner
 import org.apache.kafka.common.serialization.StringSerializer
+import org.slf4j.LoggerFactory
 import java.util.concurrent.Future
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 class MessagePublisherTest :
     FunSpec({
@@ -96,7 +104,7 @@ class MessagePublisherTest :
             }.message shouldBe exception.message
         }
 
-        test("propagates timeout when producer does not respond") {
+        test("a publish timeout fails only the claimed row and is logged with the topic") {
             val publisher =
                 KafkaMessagePublisher(
                     producerFactory = {
@@ -104,8 +112,26 @@ class MessagePublisherTest :
                     },
                     timeoutMillis = 100.milliseconds,
                 )
-            shouldThrow<TimeoutCancellationException> {
-                publisher.publish(publishedMessage())
+            val logger = LoggerFactory.getLogger(LeaseBudgetDrainer::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+            try {
+                LeaseBudgetDrainer(leaseBudgetFraction = 0.8, maxConsecutiveItemFailures = 3).drain(
+                    leaseDuration = 5.minutes,
+                    eventId = { "event-$it" },
+                    claim = { listOf(1) },
+                    process = { publisher.publish(publishedMessage(topic = "my-test-topic")) },
+                )
+            } finally {
+                logger.detachAppender(appender)
+                appender.stop()
+            }
+
+            with(appender.list.single { it.formattedMessage.contains("Failed processing claimed row") }) {
+                assertSoftly(structuredFields()) {
+                    get(MdcKeys.ERROR_TYPE) shouldBe "KafkaPublishTimeoutException"
+                    get(MdcKeys.FAILED_DEPENDENCIES) shouldBe "kafka:my-test-topic:timeout"
+                }
             }
         }
     })

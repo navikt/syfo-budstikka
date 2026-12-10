@@ -1,7 +1,8 @@
 package no.nav.budstikka.infrastructure.kafka.producer
 
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import no.nav.budstikka.application.worker.recordDependencyFailure
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
@@ -33,9 +34,13 @@ internal class KafkaMessagePublisher(
     private val closed = AtomicBoolean(false)
     private val producerLock = Any()
 
+    /**
+     * A timeout fails as [KafkaPublishTimeoutException], not as a cancellation: a
+     * `TimeoutCancellationException` would pass through the worker unlogged and stop its loop.
+     */
     override suspend fun publish(message: PublishedMessage) {
         val activeProducer = producer()
-        withTimeout(timeoutMillis) {
+        withTimeoutOrNull(timeoutMillis) {
             suspendCancellableCoroutine<RecordMetadata> { continuation ->
                 activeProducer
                     .send(
@@ -52,6 +57,9 @@ internal class KafkaMessagePublisher(
                         }
                     }
             }
+        } ?: run {
+            recordDependencyFailure("kafka:${message.topic}", "timeout")
+            throw KafkaPublishTimeoutException(message.topic, timeoutMillis)
         }
     }
 
@@ -70,3 +78,8 @@ internal class KafkaMessagePublisher(
             }
     }
 }
+
+internal class KafkaPublishTimeoutException(
+    topic: String,
+    timeout: Duration,
+) : RuntimeException("Publishing to Kafka topic $topic timed out after $timeout")
