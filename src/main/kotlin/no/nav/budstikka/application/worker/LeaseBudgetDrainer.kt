@@ -61,8 +61,9 @@ class LeaseBudgetDrainer(
         consecutiveItemFailures: Int,
     ): Int {
         val closeable = eventId(item)?.let { ApplicationMdc.putCloseable(MdcKeys.EVENT_ID, it) }
+        val dependencyFailures = DependencyFailures()
         return closeable.use { _ ->
-            withContext(MDCContext()) {
+            withContext(MDCContext() + dependencyFailures) {
                 try {
                     process(item)
                     0
@@ -78,6 +79,7 @@ class LeaseBudgetDrainer(
                             maxItemFailureCount = maxConsecutiveItemFailures,
                             errorType = error.javaClass.simpleName,
                             causeType = error.cause?.javaClass?.simpleName,
+                            failedDependencies = dependencyFailures.summary(),
                             itemFields = failureFields(item),
                         )
                     logger.event(

@@ -8,7 +8,7 @@ internal object InboxRepositoryLogEvents {
     val poisonRowsFailed =
         Event<PoisonInboxContext>(
             name = "inbox.poison_rows.failed",
-            level = ApplicationLogLevel.WARN,
+            level = ApplicationLogLevel.ERROR,
             message = "Failed poison inbox message(s) after reaching max attempts",
             operation = "inbox.fail_poison_rows",
             errorCode = "INBOX_MAX_ATTEMPTS_REACHED",

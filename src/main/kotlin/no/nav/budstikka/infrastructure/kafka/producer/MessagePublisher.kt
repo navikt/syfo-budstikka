@@ -1,7 +1,9 @@
 package no.nav.budstikka.infrastructure.kafka.producer
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import no.nav.budstikka.application.worker.recordDependencyFailure
 import org.apache.kafka.clients.producer.Producer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
@@ -33,25 +35,28 @@ internal class KafkaMessagePublisher(
     private val closed = AtomicBoolean(false)
     private val producerLock = Any()
 
+    /**
+     * Every failure is recorded as `kafka:<topic>` on the lease-worker row. A timeout fails as
+     * [KafkaPublishTimeoutException], not as a cancellation: a `TimeoutCancellationException` would
+     * pass through the worker unlogged and stop its loop.
+     */
     override suspend fun publish(message: PublishedMessage) {
         val activeProducer = producer()
-        withTimeout(timeoutMillis) {
-            suspendCancellableCoroutine<RecordMetadata> { continuation ->
-                activeProducer
-                    .send(
-                        ProducerRecord(
-                            message.topic,
-                            message.id,
-                            message.value,
-                        ),
-                    ) { metadata, exception ->
-                        if (exception == null) {
-                            continuation.resume(metadata)
-                        } else {
-                            continuation.resumeWithException(exception)
-                        }
-                    }
+        val dependency = "kafka:${message.topic}"
+        val metadata =
+            try {
+                withTimeoutOrNull(timeoutMillis) {
+                    activeProducer.sendAwait(ProducerRecord(message.topic, message.id, message.value))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                recordDependencyFailure(dependency, error.javaClass.simpleName)
+                throw error
             }
+        if (metadata == null) {
+            recordDependencyFailure(dependency, "timeout")
+            throw KafkaPublishTimeoutException(message.topic, timeoutMillis)
         }
     }
 
@@ -69,4 +74,20 @@ internal class KafkaMessagePublisher(
                     ?: producerFactory().also(producer::set)
             }
     }
+
+    private suspend fun Producer<String, String>.sendAwait(record: ProducerRecord<String, String>): RecordMetadata =
+        suspendCancellableCoroutine { continuation ->
+            send(record) { metadata, exception ->
+                if (exception == null) {
+                    continuation.resume(metadata)
+                } else {
+                    continuation.resumeWithException(exception)
+                }
+            }
+        }
 }
+
+internal class KafkaPublishTimeoutException(
+    topic: String,
+    timeout: Duration,
+) : RuntimeException("Publishing to Kafka topic $topic timed out after $timeout")

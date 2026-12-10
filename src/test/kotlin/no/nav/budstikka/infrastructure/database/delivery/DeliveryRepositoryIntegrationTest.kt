@@ -311,7 +311,7 @@ class DeliveryRepositoryIntegrationTest :
             }
 
             with(appender.list.single { it.formattedMessage.contains("Failed poison delivery row") }) {
-                level shouldBe Level.WARN
+                level shouldBe Level.ERROR
                 val fields = structuredFields()
                 fields["event_type"] shouldBe DeliveryRepositoryLogEvents.poisonRowFailed.name
                 fields["operation"] shouldBe "delivery.fail_poison_row"
@@ -344,7 +344,7 @@ class DeliveryRepositoryIntegrationTest :
             }
 
             with(appender.list.single { it.formattedMessage.contains("Failed poison delivery row") }) {
-                level shouldBe Level.WARN
+                level shouldBe Level.ERROR
                 val fields = structuredFields()
                 fields["event_type"] shouldBe DeliveryRepositoryLogEvents.poisonRowFailed.name
                 fields["operation"] shouldBe "delivery.fail_poison_row"

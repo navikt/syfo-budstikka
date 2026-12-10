@@ -12,6 +12,7 @@ object MdcKeys {
     const val DELIVERY_OPERATION = "delivery_operation"
     const val ERROR_TYPE = "error_type"
     const val EVENT_ID = "event_id"
+    const val FAILED_DEPENDENCIES = "failed_dependencies"
     const val HANDLER = "handler"
     const val HEALTHY_MILLIS = "healthy_millis"
     const val KAFKA_OFFSET = "kafka_offset"

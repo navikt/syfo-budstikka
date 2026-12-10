@@ -8,7 +8,7 @@ internal object DeliveryRepositoryLogEvents {
     val poisonRowFailed =
         Event<PoisonDeliveryContext>(
             name = "delivery.poison_row.failed",
-            level = ApplicationLogLevel.WARN,
+            level = ApplicationLogLevel.ERROR,
             message = "Failed poison delivery row after reaching max attempts",
             operation = "delivery.fail_poison_row",
             errorCode = "DELIVERY_MAX_ATTEMPTS_REACHED",

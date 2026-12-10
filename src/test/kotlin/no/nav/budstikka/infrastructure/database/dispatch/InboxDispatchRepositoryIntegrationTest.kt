@@ -1,5 +1,9 @@
 package no.nav.budstikka.infrastructure.database.dispatch
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -9,9 +13,11 @@ import no.nav.budstikka.application.port.InboxClaim
 import no.nav.budstikka.fakes.inboxMessage
 import no.nav.budstikka.infrastructure.database.PostgresTestFixture
 import no.nav.budstikka.infrastructure.database.config.transact
+import no.nav.budstikka.testsupport.structuredFields
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.slf4j.LoggerFactory
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -356,7 +362,20 @@ class InboxDispatchRepositoryIntegrationTest :
             }
 
             // The next poll must terminate the poison row instead of reclaiming it forever.
-            repository.claim(limit = 10, lease = lease, maxAttempts = maxAttempts).shouldHaveSize(0)
+            val logger = LoggerFactory.getLogger(PostgresInboxMessageRepository::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+            try {
+                repository.claim(limit = 10, lease = lease, maxAttempts = maxAttempts).shouldHaveSize(0)
+            } finally {
+                logger.detachAppender(appender)
+                appender.stop()
+            }
+
+            with(appender.list.single { it.formattedMessage.contains("Failed poison inbox message") }) {
+                level shouldBe Level.ERROR
+                structuredFields()["error_code"] shouldBe "INBOX_MAX_ATTEMPTS_REACHED"
+            }
 
             fixture.database.transact {
                 val row = InboxMessageTable.selectAll().where { InboxMessageTable.eventId eq eventId }.single()
