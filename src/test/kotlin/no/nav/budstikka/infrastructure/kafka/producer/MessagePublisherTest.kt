@@ -104,6 +104,21 @@ class MessagePublisherTest :
             }.message shouldBe exception.message
         }
 
+        test("a send failure is logged with the topic and the error type") {
+            val delegate = MockProducer(true, RoundRobinPartitioner(), StringSerializer(), StringSerializer())
+            val failingProducer =
+                object : Producer<String, String> by delegate {
+                    override fun send(
+                        record: ProducerRecord<String, String>,
+                        callback: Callback?,
+                    ): Future<RecordMetadata> = throw IllegalStateException("broker unavailable")
+                }
+
+            val failure = drainOneFailingPublish(KafkaMessagePublisher { failingProducer })
+
+            failure.structuredFields()[MdcKeys.FAILED_DEPENDENCIES] shouldBe "kafka:my-test-topic:IllegalStateException"
+        }
+
         test("a publish timeout fails only the claimed row and is logged with the topic") {
             val publisher =
                 KafkaMessagePublisher(
@@ -112,26 +127,11 @@ class MessagePublisherTest :
                     },
                     timeoutMillis = 100.milliseconds,
                 )
-            val logger = LoggerFactory.getLogger(LeaseBudgetDrainer::class.java) as Logger
-            val appender = ListAppender<ILoggingEvent>().apply { start() }
-            logger.addAppender(appender)
-            try {
-                LeaseBudgetDrainer(leaseBudgetFraction = 0.8, maxConsecutiveItemFailures = 3).drain(
-                    leaseDuration = 5.minutes,
-                    eventId = { "event-$it" },
-                    claim = { listOf(1) },
-                    process = { publisher.publish(publishedMessage(topic = "my-test-topic")) },
-                )
-            } finally {
-                logger.detachAppender(appender)
-                appender.stop()
-            }
+            val failure = drainOneFailingPublish(publisher)
 
-            with(appender.list.single { it.formattedMessage.contains("Failed processing claimed row") }) {
-                assertSoftly(structuredFields()) {
-                    get(MdcKeys.ERROR_TYPE) shouldBe "KafkaPublishTimeoutException"
-                    get(MdcKeys.FAILED_DEPENDENCIES) shouldBe "kafka:my-test-topic:timeout"
-                }
+            assertSoftly(failure.structuredFields()) {
+                get(MdcKeys.ERROR_TYPE) shouldBe "KafkaPublishTimeoutException"
+                get(MdcKeys.FAILED_DEPENDENCIES) shouldBe "kafka:my-test-topic:timeout"
             }
         }
     })
@@ -145,3 +145,21 @@ private fun publishedMessage(
     id = id,
     value = value,
 )
+
+private suspend fun drainOneFailingPublish(publisher: MessagePublisher): ILoggingEvent {
+    val logger = LoggerFactory.getLogger(LeaseBudgetDrainer::class.java) as Logger
+    val appender = ListAppender<ILoggingEvent>().apply { start() }
+    logger.addAppender(appender)
+    try {
+        LeaseBudgetDrainer(leaseBudgetFraction = 0.8, maxConsecutiveItemFailures = 3).drain(
+            leaseDuration = 5.minutes,
+            eventId = { "event-$it" },
+            claim = { listOf(1) },
+            process = { publisher.publish(publishedMessage(topic = "my-test-topic")) },
+        )
+    } finally {
+        logger.detachAppender(appender)
+        appender.stop()
+    }
+    return appender.list.single { it.formattedMessage.contains("Failed processing claimed row") }
+}
