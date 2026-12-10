@@ -94,7 +94,7 @@ spec:
     - name: DOCUMENT_DISTRIBUTOR_SCOPE
       value: api://prod-fss.teamdokumenthandtering.dokdistfordeling/.default
     - name: KRR_URL
-      value: https://digdir-krr-proxy.intern.nav.no/rest/v1/person
+      value: http://digdir-krr-proxy.team-rocket/rest/v1/personer
     - name: KRR_SCOPE
       value: api://prod-gcp.team-rocket.digdir-krr-proxy/.default
     - name: ARBEIDSGIVER_NOTIFIKASJON_URL
