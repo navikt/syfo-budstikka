@@ -71,9 +71,16 @@ deserialiseres, men leses aldri. Feilhåndteringen er *fail-open-til-brev*: DKIF
 401 eller ukjent person gir `kanVarsles = null` → tolkes som «kan ikke varsles
 digitalt» → brev-grenen.
 
-Budstikkas `KrrClient` bruker samme semantikk (`!person.kanVarsles`), men feiler
-*lukket*: KRR-feil kaster og gir retry i stedet for stille papirutsending. Det er en
-bevisst forskjell — esyfovarsel kunne sende papirbrev på en DKIF-blipp. Merk at
+Budstikkas `KrrClient` bruker samme semantikk (bare `kanVarsles = true` gir ekstern
+varsling), men feiler *lukket*: HTTP-feil, ugyldig svar og ukjente `feil`-koder kaster
+og gir retry i stedet for stille papirutsending. Det er en bevisst forskjell —
+esyfovarsel kunne sende papirbrev på en DKIF-blipp. Unntakene er svar som Budstikka
+bevisst ikke prøver på nytt: `feil = person_ikke_funnet` og en person uten `kanVarsles`
+(`aktiv = false`, altså `IKKE_REGISTRERT` eller `SLETTET` i KRR). Begge tolkes som
+«kan ikke varsles digitalt». Digdir definerer `KAN_IKKE_VARSLES` som at personen har
+utgått kontaktinformasjon, er reservert, er slettet eller ikke finnes i registeret
+([KRR-attributter](https://docs.digdir.no/docs/Kontaktregisteret/krr_attributter.html)).
+digdir-krr-proxy sender ikke `kanVarsles` for personer som ikke er `AKTIV`. Merk at
 navnene `ReservationGate`/`isReserved` i budstikka er trangere enn semantikken de
 faktisk har.
 
