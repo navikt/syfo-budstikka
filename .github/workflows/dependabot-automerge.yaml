@@ -20,6 +20,6 @@ jobs:
       contents: read
       pull-requests: write
       statuses: read
-    uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/dependabot-automerge-v2.yaml@13ac7bd51409eee55afc5839342f62e36272fa77 # main
+    uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/dependabot-automerge-v2.yaml@5a4829aa8a5c91ca03de469dbcedd2bf98838771 # main
     secrets:
       AUTOMERGE_APP_PRIVATE_KEY: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
