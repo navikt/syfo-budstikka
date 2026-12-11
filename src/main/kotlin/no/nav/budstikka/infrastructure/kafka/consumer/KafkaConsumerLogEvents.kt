@@ -34,6 +34,15 @@ internal object KafkaConsumerLogEvents {
             fields = mapOf(MdcKeys.BACKOFF_MILLIS to { it.backoffMillis }),
         )
 
+    val closeFailed =
+        Event<Unit>(
+            name = "kafka_consumer.close_failed",
+            level = ApplicationLogLevel.ERROR,
+            message = "Consumer close failed",
+            operation = "kafka_consumer.close",
+            errorCode = "CONSUMER_CLOSE_FAILED",
+        )
+
     val poisonInboxDeadLettered =
         Event<DeadLetterContext>(
             name = "inbox.poison_message.dead_lettered",

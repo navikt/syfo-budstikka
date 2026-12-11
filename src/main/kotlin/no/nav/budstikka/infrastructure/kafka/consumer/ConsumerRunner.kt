@@ -32,7 +32,8 @@ import kotlin.time.Duration.Companion.seconds
  *
  * On a transient failure the dead consumer is closed and a fresh one is built (via [consumerFactory])
  * after an exponential backoff, so a broker hiccup or a temporary database outage does not require a
- * process restart. Failures classified as fatal by [isFatal] (bad credentials or configuration) are
+ * process restart. A failing close is logged and does not stop the loop. Failures classified as
+ * fatal by [isFatal] (bad credentials or configuration) are
  * not retried: they invoke the `onFatalError` callback passed to [start] and stop the runner, leaving
  * the rest of the application (e.g. the HTTP server) untouched.
  *
@@ -162,7 +163,7 @@ class ConsumerRunner<K, V>(
             } finally {
                 // The polling coroutine is the sole owner of each consumer's lifecycle.
                 activeConsumer = null
-                consumer?.close()
+                consumer?.let(::closeConsumer)
             }
 
             if (running.get()) {
@@ -207,6 +208,18 @@ class ConsumerRunner<K, V>(
         // persisted. A dropped async commit would widen replay on rebalance/crash; the
         // per-batch commit makes the synchronous cost negligible.
         consumer.commitSync(nextOffsets)
+    }
+
+    // A failed close must not kill the loop: the consumer is already discarded, so log the failure
+    // and let the loop build a new one (or exit after stop()). close() does not suspend, so no
+    // CancellationException can reach this catch; an Error still propagates and ends the loop.
+    // No retry: a second close() on a broken consumer only delays the next one.
+    private fun closeConsumer(consumer: Consumer<K, V>) {
+        try {
+            consumer.close()
+        } catch (error: Exception) {
+            logger.event(KafkaConsumerLogEvents.closeFailed, error)
+        }
     }
 
     private companion object {
