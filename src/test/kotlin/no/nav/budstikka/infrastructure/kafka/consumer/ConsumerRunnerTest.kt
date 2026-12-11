@@ -1,5 +1,6 @@
 package no.nav.budstikka.infrastructure.kafka.consumer
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.longs.shouldBeExactly
@@ -248,6 +249,50 @@ class ConsumerRunnerTest :
             handledOffsets.shouldContainExactly(0L)
             (createdConsumers.size >= 2) shouldBe true
             createdConsumers.all { it.closed() } shouldBe true
+        }
+
+        test("a close failure after a transient failure does not stop a new consumer from taking over") {
+            val partition = TopicPartition(TOPIC, 0)
+            val createdConsumers = mutableListOf<RecordingMockConsumer>()
+            val attempts = AtomicInteger(0)
+
+            lateinit var runner: ConsumerRunner<String, String>
+            runner =
+                ConsumerRunner(
+                    consumerFactory = {
+                        val consumer = if (createdConsumers.isEmpty()) CloseFailingConsumer() else RecordingMockConsumer()
+                        consumer.also {
+                            createdConsumers += it
+                            it.schedulePollTask {
+                                it.rebalance(listOf(partition))
+                                it.updateBeginningOffsets(mapOf(partition to 0L))
+                                it.addRecord(ConsumerRecord(TOPIC, 0, 0L, "key", "value"))
+                            }
+                        }
+                    },
+                    topics = listOf(TOPIC),
+                    pollTimeout = 1.milliseconds,
+                    initialBackoff = 1.milliseconds,
+                    maxBackoff = 1.milliseconds,
+                    handler =
+                        perRecordHandler {
+                            if (attempts.getAndIncrement() == 0) {
+                                error("transient boom")
+                            }
+                            runner.stop()
+                        },
+                )
+
+            runner.start()
+
+            assertSoftly {
+                runner.join(5.seconds) shouldBe true
+                createdConsumers.size shouldBe 2
+                createdConsumers
+                    .last()
+                    .committedOffsets[partition]
+                    ?.offset() shouldBe 1L
+            }
         }
 
         test("a fatal error invokes onFatalError once and does not rebuild the consumer") {
@@ -593,4 +638,11 @@ private class FailingPollConsumer : RecordingMockConsumer() {
 
 private class FatalPollConsumer : RecordingMockConsumer() {
     override fun poll(timeout: Duration?): ConsumerRecords<String, String> = throw AuthenticationException("bad credentials")
+}
+
+private class CloseFailingConsumer : RecordingMockConsumer() {
+    override fun close() {
+        super.close()
+        throw KafkaException("close boom")
+    }
 }
