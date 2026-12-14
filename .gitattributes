@@ -11,3 +11,5 @@ gradle/wrapper/gradle-wrapper.jar binary
 *.png        binary
 *.jpg        binary
 *.ico        binary
+
+.github/workflows/*.lock.yml linguist-generated=true
