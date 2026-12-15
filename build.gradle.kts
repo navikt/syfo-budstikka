@@ -1,5 +1,6 @@
 import com.adarshr.gradle.testlogger.theme.ThemeType
 import com.google.cloud.tools.jib.gradle.JibExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
 import java.net.URI
 
@@ -53,6 +54,18 @@ kotlin {
         // @InternalBudstikkaWire, so this application opts in once, here, instead of sprinkling @OptIn
         // across the source. A Produsent gets no such line and is therefore held to the Budstikka facade.
         optIn.add("no.nav.budstikka.contract.InternalBudstikkaWire")
+    }
+}
+
+// :kontrakt is compiled with apiVersion 2.3 for producers on Kotlin 2.3.x, but the Kotlin Gradle plugin
+// otherwise publishes a kotlin-stdlib dependency equal to the plugin version. A 2.3 compiler cannot read
+// 2.5 metadata, so the published stdlib stays on the 2.4 line (the newest a 2.3 compiler can read)
+// independently of the plugin. Raising it is a breaking change for every producer below it.
+project(":kontrakt") {
+    plugins.withId("org.jetbrains.kotlin.jvm") {
+        extensions.configure<KotlinJvmProjectExtension> {
+            coreLibrariesVersion = "2.4.21"
+        }
     }
 }
 
