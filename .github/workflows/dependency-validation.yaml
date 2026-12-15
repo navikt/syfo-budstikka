@@ -40,7 +40,8 @@ jobs:
       statuses: read
     # Held at v1.7.0 while dependabot-copilot-fix runs v1.8.0. v1.8.0 passes
     # GITHUB_TOKEN to the PR's Gradle build in the CodeQL scan, and this repo
-    # resolves no dependencies from GitHub Packages. The interface is unchanged.
+    # resolves no dependencies from GitHub Packages. The inputs and outputs
+    # used here are unchanged.
     uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/dependency-validation.yaml@d4269132a502486fd9389a71081c0480dd3cf12f # v1.7.0
     with:
       pr-number: ${{ inputs.pr-number }}
