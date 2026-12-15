@@ -26,7 +26,7 @@ the local forms are deliberately smaller and are not synchronized copies.
 
 | Local path | Source | Revision | Local handling |
 |---|---|---|---|
-| `.github/aw/imports/navikt/teamesyfo-github-actions-workflows/b013c8a0e318213caacb4d123ea3ceb19c4545f5/.github_workflows_shared_dependabot-copilot-fix.md` | `navikt/teamesyfo-github-actions-workflows/.github/workflows/shared/dependabot-copilot-fix.md` | `b013c8a0e318213caacb4d123ea3ceb19c4545f5` (v1.8.0) | Copied unchanged by `gh aw compile` as the import cache for `.github/workflows/dependabot-copilot-fix.md`; regenerate it with the compiler instead of editing it |
+| `.github/aw/imports/navikt/teamesyfo-github-actions-workflows/db90f9067a7f985012a727199b48a78b46f4eaee/.github_workflows_shared_dependabot-copilot-fix.md` | `navikt/teamesyfo-github-actions-workflows/.github/workflows/shared/dependabot-copilot-fix.md` | `db90f9067a7f985012a727199b48a78b46f4eaee` (v1.8.1) | Copied unchanged by `gh aw compile` as the import cache for `.github/workflows/dependabot-copilot-fix.md`; regenerate it with the compiler instead of editing it |
 
 ## Import rule
 
