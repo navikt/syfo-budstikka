@@ -4,7 +4,7 @@ description: Retter kode og tester i Dependabot-PR-er som automerge v2 har overl
 intent: Spare utviklere for manuelt migreringsarbeid på major-oppdateringer. Gi teamet vurderingen og resultatene fra nattens kontroller før merge.
 labels: [dependabot, copilot-fix]
 engine: copilot
-model: claude-opus-5.5
+model: gpt-6.3-astra
 
 on:
   schedule:
@@ -40,7 +40,7 @@ on:
     - name: Velg Dependabot-PR
       # Den delte delen leser outputs fra steget med id select.
       id: select
-      uses: navikt/teamesyfo-github-actions-workflows/actions/dependabot-automerge/copilot-fix@b013c8a0e318213caacb4d123ea3ceb19c4545f5 # v1.8.0
+      uses: navikt/teamesyfo-github-actions-workflows/actions/dependabot-automerge/copilot-fix@db90f9067a7f985012a727199b48a78b46f4eaee # v1.8.1
       with:
         pr-number: ${{ github.event.inputs.pr-number }}
         instruction: ${{ github.event.inputs.instruction }}
@@ -60,6 +60,19 @@ concurrency:
 
 max-ai-credits: 1000
 max-daily-ai-credits: 5000
+# gh-aw v1.2.2 har ingen pris for gpt-6.3-astra. Uten pris avviser API-proxyen
+# kallene når max-ai-credits er satt. Prisene er per token i USD fra GitHub Docs,
+# «Models and pricing for GitHub Copilot», nivået Default (≤ 272K input-tokens).
+models:
+  providers:
+    github-copilot:
+      models:
+        gpt-6.3-astra:
+          cost:
+            input: "8e-06"
+            cache_read: "4e-07"
+            cache_write: "1e-05"
+            output: "4e-05"
 max-turns: 80
 timeout-minutes: 45
 
@@ -83,7 +96,7 @@ network:
 
 # Velgeren, jobbene, verktøyene, safe-outputs og den felles prompten.
 imports:
-  - uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/shared/dependabot-copilot-fix.md@b013c8a0e318213caacb4d123ea3ceb19c4545f5 # v1.8.0
+  - uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/shared/dependabot-copilot-fix.md@db90f9067a7f985012a727199b48a78b46f4eaee # v1.8.1
     with:
       ci-start: automatic
 ---
