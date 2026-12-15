@@ -22,6 +22,9 @@ kotlin {
     //   - jvmTarget 21 (LTS floor) with -Xjdk-release, so no newer JDK API leaks into the bytecode;
     //   - language/apiVersion 2.3, because a Kotlin 2.3 compiler cannot read metadata written by 2.4.
     // Raising either bound is a breaking change for every producer below it.
+    // The published kotlin-stdlib dependency defaults to the plugin version. A Kotlin 2.3 compiler
+    // reads stdlib metadata only up to 2.4, so the stdlib is pinned independently of the compiler.
+    coreLibrariesVersion = "2.4.21"
     jvmToolchain(
         libs.versions.java
             .get()
