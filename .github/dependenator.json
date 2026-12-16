@@ -1,0 +1,15 @@
+{
+  "nightly": true,
+  "automerge": "preview",
+  "allowNais": false,
+  "java": "25",
+  "gradleDirectory": "",
+  "command": "",
+  "network": [
+    "raw.githubusercontent.com",
+    "github-package-registry-mirror.gc.nav.no"
+  ],
+  "instructions": "- Kjør `./gradlew build`. Testcontainers krever Docker. Feiler tester fordi\n  Docker mangler, kjør `./gradlew ktlintCheck compileKotlin compileTestKotlin`\n  i stedet.\n- Bruk reserven bare hvis `./gradlew build` feiler fordi Docker mangler. Brukte\n  du reserven, skriv i kommentaren at verifiseringen er delvis: testene som\n  krever Docker, er ikke kjørt.",
+  "ref": "2e0379d45fe7abc2631ce7da1ac1d6171803b7d1",
+  "profile": "gradle"
+}
