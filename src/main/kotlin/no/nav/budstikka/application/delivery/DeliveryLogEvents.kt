@@ -61,6 +61,6 @@ internal object DeliveryLogEvents {
 internal data class DeliveryFailureContext(
     val eventId: String,
     val deliveryId: String,
-    val reference: String,
+    val reference: String?,
     val reason: String,
 )

@@ -2,6 +2,8 @@ package no.nav.budstikka.domain.decision
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.BrevCreate
 import no.nav.budstikka.contract.BrukervarselCreate
@@ -92,6 +94,13 @@ class DispatchDraftMappingTest :
                     ),
                     Channel.ARBEIDSGIVERVARSEL,
                     Operation.CREATE,
+                    Recipient.Virksomhet(TEST_ORGNUMMER),
+                ),
+                Case(
+                    "Arbeidsgiveroppgave update",
+                    ArbeidsgiveroppgaveUpdate(TEST_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTFOERT),
+                    Channel.ARBEIDSGIVERVARSEL,
+                    Operation.UPDATE,
                     Recipient.Virksomhet(TEST_ORGNUMMER),
                 ),
                 Case(

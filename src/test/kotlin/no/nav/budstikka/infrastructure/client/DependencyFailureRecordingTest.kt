@@ -94,7 +94,10 @@ private fun clientResponding(status: (String) -> HttpStatusCode): HttpClient =
     }
 
 /** Drains one failing row with an abort threshold of one, returning its failure WARN and abort ERROR. */
-private suspend fun drainOneAbortingItem(process: suspend () -> Unit): List<ILoggingEvent> {
+internal suspend fun drainOneAbortingItem(
+    eventId: String = "event-1",
+    process: suspend () -> Unit,
+): List<ILoggingEvent> {
     val logger = LoggerFactory.getLogger(LeaseBudgetDrainer::class.java) as Logger
     val appender = ListAppender<ILoggingEvent>().apply { start() }
     logger.addAppender(appender)
@@ -102,8 +105,8 @@ private suspend fun drainOneAbortingItem(process: suspend () -> Unit): List<ILog
         shouldThrow<AlreadyLoggedWorkerFailure> {
             LeaseBudgetDrainer(leaseBudgetFraction = 0.8, maxConsecutiveItemFailures = 1).drain(
                 leaseDuration = 5.minutes,
-                eventId = { "event-$it" },
-                claim = { listOf(1) },
+                eventId = { it },
+                claim = { listOf(eventId) },
                 process = { process() },
             )
         }
@@ -111,7 +114,9 @@ private suspend fun drainOneAbortingItem(process: suspend () -> Unit): List<ILog
         logger.detachAppender(appender)
         appender.stop()
     }
-    return appender.list.filter { it.structuredFields()["event_type"] in ROW_FAILURE_EVENTS }
+    return appender.list.filter {
+        it.mdcPropertyMap[MdcKeys.EVENT_ID] == eventId && it.structuredFields()["event_type"] in ROW_FAILURE_EVENTS
+    }
 }
 
 private val ROW_FAILURE_EVENTS = setOf("worker.claimed_row.failed", "worker.batch_drain.aborted")

@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import no.nav.budstikka.application.logging.ApplicationMdc
 import no.nav.budstikka.application.logging.MdcKeys
 import no.nav.budstikka.application.logging.applicationLogger
+import no.nav.budstikka.application.logging.referenceForLogging
 import no.nav.budstikka.application.port.ClaimedDelivery
 import no.nav.budstikka.application.port.DeliveryRepository
 import no.nav.budstikka.application.worker.LeaseBudgetDrainer
@@ -39,25 +40,29 @@ class DeliveryWorker(
         )
     }
 
+    private val ClaimedDelivery.logReference: String?
+        get() = channel.referenceForLogging(reference)
+
     private fun ClaimedDelivery.failureFields() =
         mapOf(
             MdcKeys.DELIVERY_ID to id.toString(),
             MdcKeys.DELIVERY_CHANNEL to channel.toString(),
-            MdcKeys.REFERENCE to reference,
+            MdcKeys.REFERENCE to logReference,
             MdcKeys.HANDLER to (handlers[channel]?.javaClass?.simpleName ?: "missing"),
         )
 
     private fun ClaimedDelivery.logFields(): Map<String, Any> =
-        mapOf(
-            MdcKeys.EVENT_ID to (inboxEventId ?: id).toString(),
-            MdcKeys.DELIVERY_ID to id.toString(),
-            MdcKeys.REFERENCE to reference,
-        )
+        buildMap {
+            put(MdcKeys.EVENT_ID, (inboxEventId ?: id).toString())
+            put(MdcKeys.DELIVERY_ID, id.toString())
+            logReference?.let { put(MdcKeys.REFERENCE, it) }
+        }
 
     private suspend fun dispatch(delivery: ClaimedDelivery) {
         // Keep delivery fields on MDC through suspend points during dispatch.
         ApplicationMdc.putCloseable(MdcKeys.DELIVERY_CHANNEL, delivery.channel.toString()).use {
-            ApplicationMdc.putCloseable(MdcKeys.REFERENCE, delivery.reference).use {
+            val referenceContext = delivery.logReference?.let { ApplicationMdc.putCloseable(MdcKeys.REFERENCE, it) }
+            referenceContext.use {
                 withContext(MDCContext()) {
                     dispatchToHandler(delivery)
                 }
@@ -114,7 +119,7 @@ class DeliveryWorker(
                 DeliveryFailureContext(
                     eventId = (delivery.inboxEventId ?: delivery.id).toString(),
                     deliveryId = delivery.id.toString(),
-                    reference = delivery.reference,
+                    reference = delivery.logReference,
                     reason = reason,
                 ),
             )

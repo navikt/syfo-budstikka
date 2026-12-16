@@ -1,6 +1,7 @@
 package no.nav.budstikka.infrastructure.database.delivery
 
 import no.nav.budstikka.application.logging.applicationLogger
+import no.nav.budstikka.application.logging.referenceForLogging
 import no.nav.budstikka.application.port.ClaimToken
 import no.nav.budstikka.application.port.ClaimedDelivery
 import no.nav.budstikka.application.port.DeliveryClaim
@@ -197,12 +198,13 @@ class PostgresDeliveryRepository(
                         (DeliveryTable.channel inList channelNames)
                 }.forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
                 .map { row ->
+                    val channel = Channel.valueOf(row[DeliveryTable.channel])
                     PoisonDeliveryRow(
                         id = row[DeliveryTable.id],
                         inboxEventId = row[DeliveryTable.inboxEventId],
-                        reference = row[DeliveryTable.reference],
+                        reference = channel.referenceForLogging(row[DeliveryTable.reference]),
                         operation = row[DeliveryTable.operation],
-                        channel = row[DeliveryTable.channel],
+                        channel = channel.name,
                         attempt = row[DeliveryTable.attempt],
                     )
                 }
@@ -235,7 +237,7 @@ class PostgresDeliveryRepository(
     private data class PoisonDeliveryRow(
         val id: UUID,
         val inboxEventId: UUID?,
-        val reference: String,
+        val reference: String?,
         val operation: String,
         val channel: String,
         val attempt: Int,

@@ -1,5 +1,6 @@
 package no.nav.budstikka.infrastructure.database.dispatch
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.engine.concurrency.TestExecutionMode
 import io.kotest.matchers.collections.shouldContainExactly
@@ -7,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import no.nav.budstikka.infrastructure.database.PostgresTestFixture
 import no.nav.budstikka.infrastructure.database.config.transact
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import java.sql.SQLException
 import java.util.UUID
 
 class DeadLetterMessageRepositoryIntegrationTest :
@@ -24,6 +26,18 @@ class DeadLetterMessageRepositoryIntegrationTest :
 
         afterSpec {
             fixture.close()
+        }
+
+        test("failed batch inserts propagate without the dead-letter payload in the cause chain") {
+            val repository = PostgresDeadLetterMessageRepository(fixture.database)
+            val canary = "synthetic-private-dead-letter"
+            val invalid = deadLetter(UUID.randomUUID()).copy(payload = "$canary\u0000")
+
+            val error = shouldThrow<SQLException> { repository.saveBatch(listOf(deadLetter(UUID.randomUUID()), invalid)) }
+
+            error.stackTraceToString().contains(canary) shouldBe false
+            error.cause shouldBe null
+            fixture.database.transact { DeadLetterMessageTable.selectAll().count() } shouldBe 0
         }
 
         test("findReplayable filters by failure reason and event ID") {

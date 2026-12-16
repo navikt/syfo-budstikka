@@ -1,0 +1,9 @@
+mutation ExpireOppgave($merkelapp: String!, $eksternId: String!) {
+  oppgaveUtgaattByEksternId(merkelapp: $merkelapp, eksternId: $eksternId) {
+    ... on OppgaveUtgaattVellykket { __typename }
+    ... on OppgavenErAlleredeUtfoert { __typename }
+    ... on NotifikasjonFinnesIkke { __typename }
+    ... on UgyldigMerkelapp { __typename }
+    ... on UkjentProdusent { __typename }
+  }
+}

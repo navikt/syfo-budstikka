@@ -68,8 +68,8 @@ tilstandsoverganger eies av [datamodell.md](datamodell.md).
 2. **Decide/apply sekvensielt:** de resolverte reglene foldes i rekkefølge over deliveries.
    Første `Dropped`/`Failed` stopper resten (short-circuit).
 3. **Lagre beslutningsgrunnlag:** bare etter `Processed` henter `ArbeidsgiverSnapshotResolver`
-   aktiv nærmeste leder for arbeidsgivervarsel til Nærmeste leder. Den henter også navnet til den
-   sykmeldte når varselet har `sakstype`, både for Nærmeste leder og Altinn. Oppslagene skjer før
+   aktiv nærmeste leder når det opprettes et varsel til denne mottakeren. Den henter også navnet
+   til den sykmeldte når varselet har `sakstype`, både for nærmeste leder og Altinn. Oppslagene skjer før
    `EffectuateDecision` åpner transaksjonen. Navnet kan være null; en midlertidig oppslagsfeil
    kastes og lar inbox-leasen utløpe uten delvis lagrede leveranser.
 
@@ -104,26 +104,45 @@ map-et. Nye kanaler legges til ved å registrere en `ChannelHandler` i dette map
 
 Hvordan budstikka lukker/inaktiverer et tidligere sendt varsel, uten domenekunnskap
 (ADR 0001). FERDIGSTILL er en **egen hendelse** på samme kontrakt og topic som OPPRETT,
-og går gjennom **samme flyt og samme delivery-maskineri**. En lukking er bare en
-`delivery`-rad med `operation=INAKTIVER` — den plukkes via claim/lease og er idempotent
-(egen `delivery.id`) på lik linje med en utsending.
+og går gjennom **samme flyt og samme delivery-maskineri**. En lukking får en egen
+`delivery`-rad med `operation=INACTIVATE`. En statusendring på en arbeidsgiveroppgave
+bruker `operation=UPDATE`.
 
-### Targeting og matching
+### Arbeidsgivervarsel
+
+Produsenten velger operasjon. Budstikka bruker merkelappen fra `sakstype` og utleder
+`eksternId` fra `orgnummer` og `reference` som ved opprettelsen. Den slår ikke opp
+opprettelsen eller nærmeste leder og endrer ikke saken eller kalenderavtaler.
+
+| Melding på Kafka | Kall til Fager |
+| --- | --- |
+| `ArbeidsgiveroppgaveUpdate` med `UTFOERT` | `oppgaveUtfoertByEksternId_V2` |
+| `ArbeidsgiveroppgaveUpdate` med `UTGAATT` | `oppgaveUtgaattByEksternId` |
+| `ArbeidsgivervarselInactivate` | `hardDeleteNotifikasjonByEksternId_V2` |
+
+Statusendringene beholder planlagt sletting og utløser aldri et slettekall, heller ikke ved
+nye forsøk. `NotifikasjonFinnesIkke` regnes som håndtert for alle tre operasjoner.
+`OppgavenErAlleredeUtfoert` ved utløp regnes også som håndtert. En opprettelse som fortsatt
+venter, kan bli levert etterpå. Se [produsentveiledningen](sende-varsler.md#lukk-arbeidsgivervarsel).
+
+### Planlagt oppslag av tidligere leveranser
+
+Modellen under gjelder ikke arbeidsgivervarsler. De bruker nøklene beskrevet over.
 
 - Inactivate-hendelsene er bevisst **thin**: `reference` + typet nøkkel
   (`PersonIdentifier`/`Orgnummer`); kanal er implisitt i typen. Den typede nøkkelen
   bevarer PII-maskering og gjør ulovlige `(kanal, nøkkel)`-par urepresenterbare.
 - Matching: budstikka slår opp åpen OPPRETT-leveranse på `(reference, recipient_id, kanal)`,
   der `recipient_id` = OPPRETTs partisjonsanker (id-en konsumenten kjenner ved create):
-  sykmeldt-fnr for BRUKERVARSEL/LEDERVARSEL/DITT_SYKEFRAVAER (sykmeldt, ikke NL-fnr),
-  orgnr for ARBEIDSGIVERVARSEL. Resolvert NL-fnr / `ekstern_respons_id` bor i payload/egne
+  sykmeldt-fnr for BRUKERVARSEL/LEDERVARSEL/DITT_SYKEFRAVAER (sykmeldt, ikke NL-fnr).
+  Resolvert NL-fnr / `ekstern_respons_id` bor i payload/egne
   kolonner og deltar aldri i matching.
 - Vil en produsent lukke flere kanaler, sender den én FERDIGSTILL per kanal. Budstikka
   bestemmer aldri scope eller fan-out selv.
 
-### Lukkeoperasjon avledes fra lagret rad
+#### Lukkeoperasjon avledes fra lagret rad
 
-FERDIGSTILL-hendelsen bærer aldri meldingstype, sti eller operation. Beslutningen finner
+FERDIGSTILL-hendelsen bærer ikke meldingstype, sti eller operasjon. Beslutningen finner
 matchende OPPRETT-leveranse, fryser lukkeparametrene (`meldingstype`, sti NL/Altinn,
 `ekstern_respons_id`, `grupperingsid`) på INAKTIVER-leveransen, og kanalhandleren
 dispatcher på disse lagrede tekniske attributtene — aldri på domenetype. Migreringens
@@ -131,10 +150,9 @@ klebrige eierskap (se [migrering.md](migrering.md)) gjør at budstikka kun motta
 FERDIGSTILL for OPPRETT den selv laget, så lagret rad finnes alltid.
 
 Dette er designretningen; selve oppslaget er ikke implementert i runtime ennå —
-`*Inactivate` mappes i dag til nye `DeliveryDraft`-rader direkte. Arbeidsgivervarsel trenger ikke
-oppslaget: lukkingen finner varselet hos Fager med samme merkelapp og `eksternId` som ved opprettelse.
+`*Inactivate` mappes i dag til nye `DeliveryDraft`-rader direkte.
 
-### Kantsituasjoner
+#### Kantsituasjoner
 
 | Situasjon | Handling |
 | --- | --- |
@@ -144,12 +162,12 @@ oppslaget: lukkingen finner varselet hos Fager med samme merkelapp og `eksternId
 
 ### Lukkbarhet per kanal
 
-| Kanal                     | Kan lukkes? | Mekanisme (INAKTIVER) |
+| Kanal                     | Kan lukkes? | Mekanisme |
 |---------------------------| --- | --- |
 | Min side brukervarsel     | Ja | Publiser inaktiver-event (tms varsel, samme varselId = `delivery.id`) |
 | Dine Sykmeldte (NL)       | Ja | Ferdigstill-hendelse på dinesykmeldte-topic |
 | Ditt Sykefravær           | Ja | Lukk/erstatt-melding |
-| AG-notifikasjon (+Altinn) | Ja, med `sakstype` | Hard-sletter varselet (`hardDeleteNotifikasjonByEksternId_V2`) med merkelapp fra `sakstype` og `eksternId` fra virksomhet og `reference`. Sak og kalenderavtale har egne livsløp og endres ikke. Et varsel uten `sakstype` kan ikke lukkes |
+| Arbeidsgivervarsel (inkludert Altinn) | Ja, med `sakstype` | Marker oppgave som utført eller utgått, eller slett beskjed eller oppgave permanent. Se [arbeidsgivervarsel](#arbeidsgivervarsel). |
 | Fysisk brev               | **Nei** | Kan ikke trekkes tilbake |
 | Microfrontend             | Synlighet | «Lukking» = `disable` via eget enable/disable-par |
 

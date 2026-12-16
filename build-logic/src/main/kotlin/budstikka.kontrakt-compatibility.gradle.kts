@@ -27,6 +27,8 @@ val rawWireGeneratedClassPatterns =
         "no.nav.budstikka.contract.AltinnResource**",
         "no.nav.budstikka.contract.ArbeidsgiverMeldingstype",
         "no.nav.budstikka.contract.ArbeidsgiverRecipient**",
+        "no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand**",
+        "no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate**",
         "no.nav.budstikka.contract.ArbeidsgivervarselCreate**",
         "no.nav.budstikka.contract.ArbeidsgivervarselInactivate**",
         "no.nav.budstikka.contract.BrevCreate**",
@@ -66,6 +68,7 @@ extensions.configure<KotlinJvmProjectExtension>("kotlin") {
 }
 
 val previousContractVersion = providers.gradleProperty("previousContractVersion")
+val releaseVersion = providers.gradleProperty("contractVersion").orNull
 val previousContractRepository =
     providers
         .gradleProperty("previousContractRepository")
@@ -128,6 +131,13 @@ val checkPublishedContractCompatibility =
         // guards the producer-facing Kotlin/JVM API.
         annotationExcludes.add("@no.nav.budstikka.contract.InternalBudstikkaWire")
         classExcludes.addAll(rawWireGeneratedClassPatterns)
+        // Only the 0.8.0 rename to arbeidsgivervarselDelete breaks the 0.7.0 API. PR builds have no release tag.
+        if (previousContractVersion.orNull == "0.7.0" && (releaseVersion == null || releaseVersion == "0.8.0")) {
+            methodExcludes.add(
+                "no.nav.budstikka.contract.Budstikka#arbeidsgivervarselInactivate-Pet7Yzs(" +
+                    "java.util.UUID,java.lang.String,java.lang.String,no.nav.budstikka.contract.Arbeidsgiversak\$Type)",
+            )
+        }
         txtOutputFile.set(layout.buildDirectory.file("reports/japicmp/contract-compatibility.txt"))
         htmlOutputFile.set(layout.buildDirectory.file("reports/japicmp/contract-compatibility.html"))
         onlyIf {

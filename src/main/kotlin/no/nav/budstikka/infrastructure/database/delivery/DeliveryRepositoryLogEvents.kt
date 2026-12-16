@@ -28,7 +28,7 @@ internal object DeliveryRepositoryLogEvents {
 internal data class PoisonDeliveryContext(
     val deliveryId: String,
     val eventId: String?,
-    val reference: String,
+    val reference: String?,
     val deliveryOperation: String,
     val deliveryChannel: String,
     val deliveryCount: Int,

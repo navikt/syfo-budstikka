@@ -5,6 +5,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import no.nav.budstikka.application.inbox.NoInboxMetrics
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
 import no.nav.budstikka.contract.Arbeidsgiversak
 import no.nav.budstikka.contract.Arbeidsgivervarsel
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
@@ -88,13 +89,17 @@ class ProducerApiIngestTest :
                             text = "Syntetisk varseltekst",
                             link = "https://nav.no/arbeidsgiver",
                         ),
-                    "arbeidsgivervarselInactivate" to
-                        Budstikka.arbeidsgivervarselInactivate(
+                    "arbeidsgivervarselDelete" to
+                        Budstikka.arbeidsgivervarselDelete(
                             eventId = eventId,
                             reference = "ref-1",
                             orgnummer = ORGNUMMER,
                             sakstype = Arbeidsgiversak.Type.DIALOGMOTE,
                         ),
+                    "arbeidsgiveroppgaveComplete" to
+                        Budstikka.arbeidsgiveroppgaveComplete(eventId, "ref-1", ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE),
+                    "arbeidsgiveroppgaveExpire" to
+                        Budstikka.arbeidsgiveroppgaveExpire(eventId, "ref-1", ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE),
                     "brevCreate" to
                         Budstikka.brevCreate(
                             eventId = eventId,
@@ -154,7 +159,9 @@ class ProducerApiIngestTest :
                     "dineSykmeldteVarselCreate" to LedervarselCreate::class,
                     "dineSykmeldteVarselInactivate" to LedervarselInactivate::class,
                     "arbeidsgivervarselCreate" to ArbeidsgivervarselCreate::class,
-                    "arbeidsgivervarselInactivate" to ArbeidsgivervarselInactivate::class,
+                    "arbeidsgivervarselDelete" to ArbeidsgivervarselInactivate::class,
+                    "arbeidsgiveroppgaveComplete" to ArbeidsgiveroppgaveUpdate::class,
+                    "arbeidsgiveroppgaveExpire" to ArbeidsgiveroppgaveUpdate::class,
                     "brevCreate" to BrevCreate::class,
                     "microfrontendEnable" to MicrofrontendEnable::class,
                     "microfrontendDisable" to MicrofrontendDisable::class,
@@ -180,6 +187,26 @@ class ProducerApiIngestTest :
                     }
                 }
             }
+        }
+
+        test("malformed task updates go to dead letter without blocking a valid update in the same batch") {
+            val inbox = FakeInboxMessageRepository()
+            val deadLetters = FakeDeadLetterRepository()
+            val handler = InboxMessageHandler(inbox, deadLetters, NoInboxMetrics)
+            val update = Budstikka.arbeidsgiveroppgaveComplete(eventId, "ref-1", ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE)
+            val invalid =
+                listOf(
+                    update.value.replace("ref-1", " "),
+                    update.value.replace("ref-1", "ref\\u0000invalid"),
+                    update.value.replace(ORGNUMMER.value, "invalid"),
+                    update.value.replace("UTFOERT", "DELETE"),
+                )
+
+            val records = invalid.mapIndexed { index, value -> literalConsumerRecord(value, UUID.randomUUID(), index.toLong()) }
+            handler.handleBatch(records + update.toConsumerRecord(offset = records.size.toLong()))
+
+            inbox.savedEvents.map { it.eventId } shouldBe listOf(eventId.value)
+            deadLetters.savedDeadLetters.map { it.failureReason } shouldBe List(invalid.size) { "UNPARSEABLE_PAYLOAD" }
         }
 
         test("a redelivered record keeps the eventId budstikka deduplicates on") {

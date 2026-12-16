@@ -119,6 +119,8 @@ class DispatchSerializationTest :
                             reference = "ref-123",
                             orgnummer = SYNTHETIC_ORGNUMMER,
                         ),
+                    "ArbeidsgiveroppgaveUpdate" to
+                        ArbeidsgiveroppgaveUpdate(SYNTHETIC_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTGAATT),
                     "ArbeidsgivervarselCreate med sakstype" to
                         ArbeidsgivervarselCreate(
                             orgnummer = SYNTHETIC_ORGNUMMER,

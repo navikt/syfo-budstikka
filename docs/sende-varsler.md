@@ -28,7 +28,9 @@ settes sammen i en produsent.
 | `dittSykefravaerCreate` | Opprett INFO-melding i Ditt Sykefravær. |
 | `dittSykefravaerInactivate` | Lukk en tidligere Ditt Sykefravær-melding. |
 | `arbeidsgivervarselCreate` | Send varsel til Nærmeste leder eller en Altinn-ressurs, i sak etter `sakstype`. |
-| `arbeidsgivervarselInactivate` | Lukk et arbeidsgivervarsel som ble opprettet med `sakstype`. |
+| `arbeidsgiveroppgaveComplete` | Marker en oppgave som utført når arbeidsgiveren har gjort det oppgaven ber om. |
+| `arbeidsgiveroppgaveExpire` | Marker en oppgave som utgått når den ikke lenger er aktuell. |
+| `arbeidsgivervarselDelete` | Slett en beskjed eller oppgave permanent. |
 | `brevCreate` | Send et dokument gjennom dokumentdistribusjon. |
 | `microfrontendEnable` | Vis en mikrofrontend på Min side. |
 | `microfrontendDisable` | Skjul en tidligere aktivert mikrofrontend. |
@@ -98,27 +100,36 @@ ikke når en nyere enable eller disable behandles.
 
 ### Lukk arbeidsgivervarsel
 
-Bruk samme `reference`, `orgnummer` og `sakstype` som ved opprettelse. Opprettelse og lukking får
-hver sin lagrede `EventId`; nye forsøk gjenbruker id-en til operasjonen. Du trenger ingen id fra Fager.
+Fra kontrakt 0.8.0 velger produsenten hva som skal skje på Min side – arbeidsgiver.
+Bruk `arbeidsgiveroppgaveComplete` når nærmeste leder for eksempel har svart på «Svar møtebehov».
+Hvis oppgaven ikke lenger er aktuell fordi Nav allerede har kalt inn til møte, bruker du
+`arbeidsgiveroppgaveExpire`. I begge tilfeller ber Budstikka Fager endre status uten å slette
+oppgaven eller endre den planlagte slettetiden. En oppgave som allerede er utført, beholder den statusen.
+
+Bruk `arbeidsgivervarselDelete` bare når en beskjed eller oppgave skal fjernes permanent.
+Det tilsvarer `arbeidsgivervarselInactivate` i 0.7.0. Sletting kan ikke angres.
+
+Alle tre kallene krever samme `reference`, `orgnummer` og `sakstype` som ved opprettelse.
+Lagre en egen `EventId` for hver operasjon og gjenbruk den ved nye forsøk.
+Du trenger ingen id fra Fager.
 
 ```kotlin
-val closed = Budstikka.arbeidsgivervarselInactivate(
-    eventId = closeEventId, // lagret for denne lukkingen
+val completed = Budstikka.arbeidsgiveroppgaveComplete(
+    eventId = completionEventId,
     reference = notificationReference,
     orgnummer = orgnummer,
     sakstype = Arbeidsgiversak.Type.DIALOGMOTE,
 )
 ```
 
-Lukkingen sletter varselet hos Fager uten nye lederoppslag. Saken og eventuelle kalenderavtaler
-følger sine egne livsløp. Finnes ikke varselet hos Fager, regnes det som lukket. Lukking
-kansellerer ikke en opprettelse som fortsatt venter, for eksempel på sendevinduet; den kan bli
-levert senere (se [#26](https://github.com/navikt/syfo-budstikka/issues/26) over). Den stopper
-heller ikke SMS eller e-post som allerede er bestilt. Produsenten må håndtere dette ved behov.
+Ingen av kallene endrer saksstatus eller kalenderavtaler. Fager avbryter eventuelle påminnelser
+og tilhørende ekstern varsling når oppgaven blir utført eller utgått. Ikke regn med at lukking
+stopper SMS eller e-post bestilt ved opprettelse.
 
-Varsler opprettet uten `sakstype` kan ikke lukkes med denne funksjonen. Ta den nye kontrakten i
-bruk først når støtten er rullet ut på alle Budstikka-instansene; se
-[utrullingsveiledningen](migrering.md#stabil-identitet-for-arbeidsgivervarsler).
+Finner ikke Fager varselet, regner Budstikka lukkingen som håndtert. Lukking kansellerer ikke
+en opprettelse som venter på sendevinduet eller et nytt forsøk. Varselet kan derfor komme senere.
+Varsler opprettet uten `sakstype` kan ikke lukkes med disse kallene. Rull ut støtte i hele
+Budstikka før produsentene tar i bruk de nye statusene. Se [migrering til 0.8.0](releases/kontrakt/0.8.0.md).
 
 ## EventId, retry og partisjonering
 
@@ -138,6 +149,8 @@ Kafka-nøkkelen og `EventId` har ulike roller:
 fritekst. `reference` er produsentens korrelasjons-id og kan logges når produsenten har et konkret
 operasjonelt behov og har vurdert innhold, tilgang og oppbevaringstid. Bruk en ugjennomsiktig intern
 id; aldri fødselsnummer, andre direkte personidentifikatorer eller sammensatte forretningsverdier.
+Budstikka logger ikke `reference` for arbeidsgivervarsler. Bruk `eventId` for å spore den enkelte
+operasjonen og `deliveryId` for å spore leveransen.
 
 ## Ekstern varsling og brev
 

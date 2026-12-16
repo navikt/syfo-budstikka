@@ -18,7 +18,7 @@ enum class Channel {
 
 /**
  * `INACTIVATE` also represents a microfrontend visibility disable operation. `UPDATE` changes a
- * downstream object, such as a kalenderavtale, without closing it.
+ * downstream object, such as a kalenderavtale or an oppgave, without deleting it.
  */
 enum class Operation { CREATE, INACTIVATE, UPDATE }
 

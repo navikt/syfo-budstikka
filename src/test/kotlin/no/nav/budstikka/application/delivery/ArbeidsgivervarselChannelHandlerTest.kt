@@ -6,11 +6,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
-import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationDeleteRequest
 import no.nav.budstikka.application.port.ClaimToken
 import no.nav.budstikka.application.port.ClaimedDelivery
 import no.nav.budstikka.contract.AltinnResource
 import no.nav.budstikka.contract.ArbeidsgiverRecipient
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.ArbeidsgivervarselInactivate
 import no.nav.budstikka.contract.EmailBodyFormat
@@ -76,6 +77,18 @@ class ArbeidsgivervarselChannelHandlerTest :
             publisher.requests.size shouldBe 1
             sakPublisher.requests.size shouldBe existingSakRequests
             publisher.requests.single().eksternId shouldBe "2f9230c2-4d95-300b-ade2-3da991605649"
+        }
+
+        test("a rejected task update fails without attempting to delete or changing the sak") {
+            val publisher = RecordingPublisher(ArbeidsgiverNotificationResponse.Rejected("UgyldigMerkelapp"))
+            val saker = FakeArbeidsgiversakPublisher()
+            val handler = handler(publisher, ThrowingNarmesteLederLookup(), sakPublisher = saker)
+            val update = ArbeidsgiveroppgaveUpdate(TEST_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTFOERT)
+
+            handler.handle(delivery(update)) shouldBe DeliveryOutcome.Failed("UgyldigMerkelapp")
+            publisher.requests shouldBe emptyList()
+            publisher.deletions shouldBe emptyList()
+            saker.requests shouldBe emptyList()
         }
 
         test("closing isolates organisation and sakstype and does not resolve a current leader") {
@@ -264,8 +277,12 @@ class ArbeidsgivervarselChannelHandlerTest :
             var previous: ArbeidsgiverNotificationRequest? = null
             val publisher =
                 object : ArbeidsgiverNotificationPublisher {
-                    override suspend fun delete(request: ArbeidsgiverNotificationDeleteRequest): ArbeidsgiverNotificationResponse =
-                        error("Unexpected delete")
+                    override suspend fun delete(target: ArbeidsgiverNotificationTarget): Nothing = error("Unexpected delete")
+
+                    override suspend fun updateOppgave(
+                        target: ArbeidsgiverNotificationTarget,
+                        tilstand: Arbeidsgiveroppgavetilstand,
+                    ): Nothing = error("Unexpected task update")
 
                     override suspend fun publish(request: ArbeidsgiverNotificationRequest): ArbeidsgiverNotificationResponse {
                         val existing = previous
@@ -713,10 +730,15 @@ private class RecordingPublisher(
     val requests = mutableListOf<ArbeidsgiverNotificationRequest>()
     val deletions = mutableListOf<Pair<String, String>>()
 
-    override suspend fun delete(request: ArbeidsgiverNotificationDeleteRequest): ArbeidsgiverNotificationResponse {
-        deletions += request.tag to request.eksternId
+    override suspend fun delete(target: ArbeidsgiverNotificationTarget): ArbeidsgiverNotificationResponse {
+        deletions += target.tag to target.eksternId
         return response
     }
+
+    override suspend fun updateOppgave(
+        target: ArbeidsgiverNotificationTarget,
+        tilstand: Arbeidsgiveroppgavetilstand,
+    ) = response
 
     override suspend fun publish(request: ArbeidsgiverNotificationRequest): ArbeidsgiverNotificationResponse {
         requests += request
