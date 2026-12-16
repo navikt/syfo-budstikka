@@ -26,7 +26,11 @@ the local forms are deliberately smaller and are not synchronized copies.
 
 | Local path | Source | Revision | Local handling |
 |---|---|---|---|
-| `.github/aw/imports/navikt/teamesyfo-github-actions-workflows/db90f9067a7f985012a727199b48a78b46f4eaee/.github_workflows_shared_dependabot-copilot-fix.md` | `navikt/teamesyfo-github-actions-workflows/.github/workflows/shared/dependabot-copilot-fix.md` | `db90f9067a7f985012a727199b48a78b46f4eaee` (v1.8.1) | Copied unchanged by `gh aw compile` as the import cache for `.github/workflows/dependabot-copilot-fix.md`; regenerate it with the compiler instead of editing it |
+| `.github/workflows/dependenator.md` | `navikt/dependenator/templates/dependenator.md` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the local profile with the installer. |
+| `.github/workflows/dependenator.lock.yml` | `navikt/dependenator/.github/workflows/shared/dependenator.md` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Compile the pinned import with the installer. The import cache is temporary. |
+| `.github/workflows/dependency-validation.yaml` | `navikt/dependenator/templates/dependency-validation.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the validation caller for the local profile. |
+| `.github/workflows/dependenator-automerge.yaml` | `navikt/dependenator/templates/dependenator-automerge-preview.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the read-only preview. |
+| `.github/workflows/dependabot-automerge.yaml` | `navikt/dependenator/.github/workflows/automerge.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Keep the team caller and update its reusable workflow reference. |
 
 ## Import rule
 

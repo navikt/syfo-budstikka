@@ -10,6 +10,6 @@
     "github-package-registry-mirror.gc.nav.no"
   ],
   "instructions": "- Kjør `./gradlew build`. Testcontainers krever Docker. Feiler tester fordi\n  Docker mangler, kjør `./gradlew ktlintCheck compileKotlin compileTestKotlin`\n  i stedet.\n- Bruk reserven bare hvis `./gradlew build` feiler fordi Docker mangler. Brukte\n  du reserven, skriv i kommentaren at verifiseringen er delvis: testene som\n  krever Docker, er ikke kjørt.",
-  "ref": "466c870af198bc3fcfcb7424ae07ddf0f1950e1e",
+  "ref": "0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd",
   "profile": "gradle"
 }
