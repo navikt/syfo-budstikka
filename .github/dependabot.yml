@@ -21,8 +21,10 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
-    # gh-aw-låsfiler flyttes bare med gh aw compile.
+    # Oppdater genererte arbeidsflyter samlet med Dependenator.
     exclude-paths:
+      - ".github/workflows/dependency-validation.yaml"
+      - ".github/workflows/dependenator-automerge.yaml"
       - ".github/workflows/*.lock.yml"
     schedule:
       interval: daily
