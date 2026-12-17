@@ -20,8 +20,11 @@ kotlin {
     // this service. Producers verified so far run JVM 25 and Kotlin 2.3.x, so the binary is pinned to
     // the lower bound they can all consume:
     //   - jvmTarget 21 (LTS floor) with -Xjdk-release, so no newer JDK API leaks into the bytecode;
-    //   - language/apiVersion 2.3, because a Kotlin 2.3 compiler cannot read metadata written by 2.4.
+    //   - language/apiVersion 2.3 for the oldest supported consumer.
     // Raising either bound is a breaking change for every producer below it.
+    // The published stdlib defaults to the compiler version. Kotlin 2.3 can read 2.4 metadata,
+    // but cannot compile against stdlib 2.5. Keep this bound local to the published contract.
+    coreLibrariesVersion = "2.4.21"
     jvmToolchain(
         libs.versions.java
             .get()
