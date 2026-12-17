@@ -25,7 +25,7 @@ japicmp = "0.4.6"
 apollo = "5.2.0"
 esyfoObservability = "0.4.0"
 jacksonBom = "2.23.1"
-toolsJacksonBom = "3.3.0"
+toolsJacksonBom = "3.3.1"
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
