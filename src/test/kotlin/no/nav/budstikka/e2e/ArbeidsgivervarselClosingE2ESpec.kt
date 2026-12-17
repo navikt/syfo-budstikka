@@ -5,13 +5,14 @@ import io.kotest.core.annotation.Tags
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
-import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationDeleteRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationPublisher
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationResponse
+import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationTarget
 import no.nav.budstikka.application.delivery.ArbeidsgiversakPublisher
 import no.nav.budstikka.application.delivery.NarmesteLederLookup
 import no.nav.budstikka.application.delivery.PersonNameLookup
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.Arbeidsgiversak
 import no.nav.budstikka.contract.Arbeidsgivervarsel
 import no.nav.budstikka.contract.Budstikka
@@ -61,13 +62,37 @@ class ArbeidsgivervarselClosingE2ESpec :
                 val reference = UUID.randomUUID().toString()
                 sendAndAwait(create(reference))
                 val target = publisher.notifications.keys.single()
-                publisher.loseNextDeleteAcknowledgement.set(true)
+                publisher.loseNextAcknowledgement.set(true)
 
                 sendAndAwait(close(reference))
 
                 publisher.notifications.shouldBeEmpty()
                 publisher.deletions.count { (it.tag to it.eksternId) == target } shouldBe 2
                 publisher.missingDeletes.get() shouldBe 1
+            }
+        }
+
+        listOf(
+            Arbeidsgiveroppgavetilstand.UTFOERT to Budstikka::arbeidsgiveroppgaveComplete,
+            Arbeidsgiveroppgavetilstand.UTGAATT to Budstikka::arbeidsgiveroppgaveExpire,
+        ).forEach { (tilstand, update) ->
+            test("$tilstand retries the same task update without deleting the task after a lost acknowledgement") {
+                withClosingApp {
+                    val reference = UUID.randomUUID().toString()
+                    sendAndAwait(create(reference, Arbeidsgivervarsel.MessageType.OPPGAVE))
+                    val notification = publisher.notifications.values.single()
+                    val eventId = EventId.new()
+                    publisher.loseNextAcknowledgement.set(true)
+
+                    sendAndAwait(update(eventId, reference, TEST_ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE))
+
+                    val target = ArbeidsgiverNotificationTarget(notification.eksternId, notification.tag, eventId.toString())
+                    publisher.updates.toList() shouldBe listOf(target to tilstand, target to tilstand)
+                    publisher.deletions.size shouldBe 0
+                    publisher.notifications.values.single() shouldBe notification
+                    leaderCalls.get() shouldBe 1
+                    saker.requests.size shouldBe 1
+                }
             }
         }
 
@@ -85,19 +110,22 @@ class ArbeidsgivervarselClosingE2ESpec :
         }
     })
 
-private fun create(reference: String) =
-    Budstikka.arbeidsgivervarselCreate(
-        EventId.new(),
-        reference,
-        TEST_ORGNUMMER,
-        Arbeidsgivervarsel.NarmesteLeder(TEST_SYKMELDT),
-        Arbeidsgiversak.Type.DIALOGMOTE,
-        "Synthetic task",
-        sendingWindow = SendingWindow.ONGOING,
-    )
+private fun create(
+    reference: String,
+    messageType: Arbeidsgivervarsel.MessageType = Arbeidsgivervarsel.MessageType.BESKJED,
+) = Budstikka.arbeidsgivervarselCreate(
+    EventId.new(),
+    reference,
+    TEST_ORGNUMMER,
+    Arbeidsgivervarsel.NarmesteLeder(TEST_SYKMELDT),
+    Arbeidsgiversak.Type.DIALOGMOTE,
+    "Synthetic task",
+    messageType = messageType,
+    sendingWindow = SendingWindow.ONGOING,
+)
 
 private fun close(reference: String) =
-    Budstikka.arbeidsgivervarselInactivate(
+    Budstikka.arbeidsgivervarselDelete(
         EventId.new(),
         reference,
         TEST_ORGNUMMER,
@@ -149,22 +177,35 @@ private suspend fun withClosingApp(block: suspend ClosingApp.() -> Unit) {
         }.use { app -> ClosingApp(app, publisher, saker, leaderCalls).block() }
 }
 
-/** Models real target removal, including the ambiguity after a lost delete acknowledgement. */
+/** Records operations at the Fager boundary and can lose the acknowledgement after applying one. */
 private class StatefulNotificationPublisher : ArbeidsgiverNotificationPublisher {
     val notifications = ConcurrentHashMap<Pair<String, String>, ArbeidsgiverNotificationRequest>()
-    val deletions = CopyOnWriteArrayList<ArbeidsgiverNotificationDeleteRequest>()
+    val deletions = CopyOnWriteArrayList<ArbeidsgiverNotificationTarget>()
+    val updates = CopyOnWriteArrayList<Pair<ArbeidsgiverNotificationTarget, Arbeidsgiveroppgavetilstand>>()
     val missingDeletes = AtomicInteger()
-    val loseNextDeleteAcknowledgement = AtomicBoolean()
+    val loseNextAcknowledgement = AtomicBoolean()
 
     override suspend fun publish(request: ArbeidsgiverNotificationRequest): ArbeidsgiverNotificationResponse {
         notifications[request.tag to request.eksternId] = request
         return ArbeidsgiverNotificationResponse.Published
     }
 
-    override suspend fun delete(request: ArbeidsgiverNotificationDeleteRequest): ArbeidsgiverNotificationResponse {
-        deletions += request
-        if (notifications.remove(request.tag to request.eksternId) == null) missingDeletes.incrementAndGet()
-        if (loseNextDeleteAcknowledgement.getAndSet(false)) error("Lost synthetic deletion acknowledgement")
+    override suspend fun delete(target: ArbeidsgiverNotificationTarget): ArbeidsgiverNotificationResponse {
+        deletions += target
+        if (notifications.remove(target.tag to target.eksternId) == null) missingDeletes.incrementAndGet()
+        return acknowledge()
+    }
+
+    override suspend fun updateOppgave(
+        target: ArbeidsgiverNotificationTarget,
+        tilstand: Arbeidsgiveroppgavetilstand,
+    ): ArbeidsgiverNotificationResponse {
+        updates += target to tilstand
+        return acknowledge()
+    }
+
+    private fun acknowledge(): ArbeidsgiverNotificationResponse {
+        if (loseNextAcknowledgement.getAndSet(false)) error("Lost synthetic acknowledgement")
         return ArbeidsgiverNotificationResponse.Published
     }
 }

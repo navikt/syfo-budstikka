@@ -18,11 +18,11 @@ private val EVENT_ID = EventId(UUID.fromString("00000000-0000-4000-8000-00000000
  */
 class ArbeidsgiversakProducerApiTest :
     FunSpec({
-        context("arbeidsgivervarselInactivate") {
-            test("closes the same reference in the same organisation and sakstype with a new event id") {
+        context("arbeidsgivervarselDelete") {
+            test("keeps the 0.7.0 deletion message and uses a new event id") {
                 val closeEventId = EventId(UUID.fromString("00000000-0000-4000-8000-000000000002"))
                 val encoded =
-                    Budstikka.arbeidsgivervarselInactivate(
+                    Budstikka.arbeidsgivervarselDelete(
                         eventId = closeEventId,
                         reference = REFERENCE,
                         orgnummer = SYNTHETIC_ORGNUMMER,
@@ -32,6 +32,35 @@ class ArbeidsgiversakProducerApiTest :
                 encoded.key shouldBe SYNTHETIC_ORGNUMMER.value
                 encoded.value shouldBe
                     """{"reference":"ref-1","content":{"type":"ArbeidsgivervarselInactivate","referanse":"ref-1","orgnummer":"999999999","sakstype":"DIALOGMOTE"}}"""
+            }
+        }
+
+        context("arbeidsgiveroppgave") {
+            listOf(
+                "UTFOERT" to Budstikka::arbeidsgiveroppgaveComplete,
+                "UTGAATT" to Budstikka::arbeidsgiveroppgaveExpire,
+            ).forEach { (status, update) ->
+                test("$status uses a task update, never the 0.7.0 deletion message") {
+                    val encoded = update(EVENT_ID, REFERENCE, SYNTHETIC_ORGNUMMER, Arbeidsgiversak.Type.OPPFOLGINGSPLAN)
+
+                    encoded.eventId shouldBe EVENT_ID
+                    encoded.key shouldBe SYNTHETIC_ORGNUMMER.value
+                    encoded.value shouldBe
+                        """{"reference":"ref-1","content":{"type":"ArbeidsgiveroppgaveUpdate","orgnummer":"999999999",""" +
+                        """"sakstype":"OPPFOLGINGSPLAN","tilstand":"$status"}}"""
+                }
+
+                test("$status requires a reference and an organisation number") {
+                    shouldThrow<IllegalArgumentException> {
+                        update(EVENT_ID, " ", SYNTHETIC_ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE)
+                    }.message shouldBe "reference must not be blank"
+                    shouldThrow<IllegalArgumentException> {
+                        update(EVENT_ID, "ref\u0000invalid", SYNTHETIC_ORGNUMMER, Arbeidsgiversak.Type.DIALOGMOTE)
+                    }.message shouldBe "reference must not contain NUL"
+                    shouldThrow<IllegalArgumentException> {
+                        update(EVENT_ID, REFERENCE, Orgnummer("invalid"), Arbeidsgiversak.Type.DIALOGMOTE)
+                    }.message shouldBe "orgnummer must be 9 digits"
+                }
             }
         }
 

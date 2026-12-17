@@ -34,10 +34,16 @@ import no.nav.budstikka.application.port.OrderedCommand
 import no.nav.budstikka.application.worker.LeaseBudgetDrainer
 import no.nav.budstikka.application.worker.LeaseDrainConfig
 import no.nav.budstikka.bootstrap.gateModule
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
+import no.nav.budstikka.contract.ArbeidsgivervarselCreate
+import no.nav.budstikka.contract.ArbeidsgivervarselInactivate
 import no.nav.budstikka.contract.BrukervarselCreate
 import no.nav.budstikka.contract.Dispatch
 import no.nav.budstikka.contract.MicrofrontendDisable
 import no.nav.budstikka.contract.MicrofrontendEnable
+import no.nav.budstikka.contract.NarmesteLeder
+import no.nav.budstikka.contract.Sakstype
 import no.nav.budstikka.contract.SendingWindow
 import no.nav.budstikka.contract.Varseltype
 import no.nav.budstikka.domain.decision.Channel
@@ -58,11 +64,13 @@ import no.nav.budstikka.fakes.FakeDocumentDistributor
 import no.nav.budstikka.fakes.FakeReservationLookup
 import no.nav.budstikka.fakes.FakeTransactionRunner
 import no.nav.budstikka.fakes.RecordingInboxMetrics
+import no.nav.budstikka.fakes.TEST_ORGNUMMER
 import no.nav.budstikka.fakes.TEST_SYKMELDT
 import no.nav.budstikka.fakes.deadLookupFor
 import no.nav.budstikka.fakes.inboxMessage
 import no.nav.budstikka.infrastructure.MutableClock
 import no.nav.budstikka.infrastructure.worker.BackgroundLoop
+import no.nav.budstikka.testsupport.renderedLogData
 import no.nav.budstikka.testsupport.structuredFields
 import org.slf4j.LoggerFactory
 import java.util.UUID
@@ -138,11 +146,24 @@ class InboxMessageWorkerTest :
             repository.failedMessages.shouldBeEmpty()
         }
 
-        test("valid dispatch carries reference on MDC for cross-event (CREATE->INACTIVATE) correlation") {
+        test("inbox logging keeps correlation but omits the reference throughout an arbeidsgivervarsel lifecycle") {
             val eventId = UUID.fromString("00000000-0000-0000-0000-000000000010")
+            val reference = "synthetic-employer-reference"
+            val employerMessages =
+                listOf(
+                    ArbeidsgivervarselCreate(
+                        TEST_ORGNUMMER,
+                        NarmesteLeder(TEST_SYKMELDT),
+                        text = "Synthetic task",
+                        sakstype = Sakstype.DIALOGMOTE,
+                        sendingWindow = SendingWindow.ONGOING,
+                    ),
+                    ArbeidsgiveroppgaveUpdate(TEST_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTFOERT),
+                    ArbeidsgivervarselInactivate(reference, TEST_ORGNUMMER, Sakstype.DIALOGMOTE),
+                ).map { inboxMessage(reference = reference, content = it) }
             val repository =
                 PollingInboxMessageRepository(
-                    messages = listOf(inboxMessage(eventId, reference = "ref-1")),
+                    messages = listOf(inboxMessage(eventId, reference = "ref-1")) + employerMessages,
                 )
 
             val logbackLogger = LoggerFactory.getLogger(InboxMessageWorker::class.java) as Logger
@@ -155,7 +176,13 @@ class InboxMessageWorkerTest :
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Inbox message processed") }) {
+            val logs = appender.list.filter { it.formattedMessage.contains("Inbox message processed") }
+            employerMessages.forEach { message ->
+                val log = logs.single { it.mdcPropertyMap[MdcKeys.EVENT_ID] == message.eventId.toString() }
+                log.mdcPropertyMap.containsKey(MdcKeys.REFERENCE) shouldBe false
+                log.renderedLogData() shouldNotContain reference
+            }
+            with(logs.single { it.mdcPropertyMap[MdcKeys.EVENT_ID] == eventId.toString() }) {
                 level shouldBe Level.INFO
                 val fields = structuredFields()
                 fields[MdcKeys.RESULT] shouldBe "PROCESSED"

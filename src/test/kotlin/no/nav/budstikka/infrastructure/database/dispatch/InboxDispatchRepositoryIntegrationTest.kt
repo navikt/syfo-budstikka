@@ -3,7 +3,9 @@ package no.nav.budstikka.infrastructure.database.dispatch
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -13,11 +15,13 @@ import no.nav.budstikka.application.port.InboxClaim
 import no.nav.budstikka.fakes.inboxMessage
 import no.nav.budstikka.infrastructure.database.PostgresTestFixture
 import no.nav.budstikka.infrastructure.database.config.transact
+import no.nav.budstikka.testsupport.renderedLogData
 import no.nav.budstikka.testsupport.structuredFields
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.slf4j.LoggerFactory
+import java.sql.SQLException
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -87,6 +91,33 @@ class InboxDispatchRepositoryIntegrationTest :
             fixture.database.transact {
                 InboxMessageTable.selectAll().count() shouldBe 2
             }
+        }
+
+        test("failed batch inserts roll back and expose no row values to Exposed or the consumer") {
+            val repository = PostgresInboxMessageRepository(fixture.database)
+            val valid = inboxMessage()
+            val canary = "synthetic-private-batch-reference"
+            // PostgreSQL rejects NUL in a text column.
+            val invalid = inboxMessage(reference = "$canary\u0000")
+            val logger = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME) as Logger
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            logger.addAppender(appender)
+            val error =
+                try {
+                    shouldThrow<SQLException> { repository.saveBatch(listOf(valid, invalid)) }
+                } finally {
+                    logger.detachAppender(appender)
+                    appender.stop()
+                }
+
+            error.stackTraceToString().contains(canary) shouldBe false
+            error.cause shouldBe null
+            appender.list.any {
+                it.renderedLogData().contains(canary) || it.throwableProxy?.let(ThrowableProxyUtil::asString)?.contains(canary) == true
+            } shouldBe false
+            fixture.database.transact { InboxMessageTable.selectAll().count() } shouldBe 0
+            repository.saveBatch(listOf(valid))
+            fixture.database.transact { InboxMessageTable.selectAll().count() } shouldBe 1
         }
 
         test("claim reads received rows in order, respects the limit and marks them CLAIMED") {

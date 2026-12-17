@@ -65,7 +65,7 @@ data class DittSykefravaerInactivate(
 @InternalBudstikkaWire
 sealed interface DittSykefravaer : DispatchContent
 
-/** Close Arbeidsgivervarsel; matching key = organisation, reference and sakstype. */
+/** Permanent deletion. Keep the 0.7.0 wire name and fields for queued messages and older producers. */
 @InternalBudstikkaWire
 @Serializable
 @SerialName("ArbeidsgivervarselInactivate")

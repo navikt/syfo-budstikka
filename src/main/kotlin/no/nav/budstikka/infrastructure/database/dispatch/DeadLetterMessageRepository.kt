@@ -48,7 +48,7 @@ class PostgresDeadLetterMessageRepository(
         if (records.isEmpty()) {
             return
         }
-        database.transact {
+        database.persistMessageBatch {
             val now = Clock.System.now()
             DeadLetterMessageTable.batchInsert(records) { record ->
                 this[DeadLetterMessageTable.payload] = record.payload

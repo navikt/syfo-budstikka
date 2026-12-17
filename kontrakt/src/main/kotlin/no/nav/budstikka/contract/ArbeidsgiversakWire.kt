@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlin.time.Instant
 
 /*
- * Kalenderavtale variants for Arbeidsgivernotifikasjoner. Budstikka owns the sak the content belongs
+ * Wire types for Arbeidsgivernotifikasjoner. Budstikka owns the sak the content belongs
  * to; the producer chooses its [Sakstype]. All variants partition on the organisation, like
  * [ArbeidsgivervarselCreate].
  */
@@ -22,6 +22,27 @@ enum class Sakstype { DIALOGMOTE, OPPFOLGINGSPLAN }
 @InternalBudstikkaWire
 @Serializable
 enum class Saksstatus { MOTTATT, UNDER_BEHANDLING, FERDIG }
+
+@InternalBudstikkaWire
+@Serializable
+enum class Arbeidsgiveroppgavetilstand { UTFOERT, UTGAATT }
+
+/**
+ * A separate discriminator is essential: older readers ignore unknown fields on
+ * ArbeidsgivervarselInactivate and would permanently delete the task.
+ */
+@InternalBudstikkaWire
+@Serializable
+@SerialName("ArbeidsgiveroppgaveUpdate")
+data class ArbeidsgiveroppgaveUpdate(
+    val orgnummer: Orgnummer,
+    val sakstype: Sakstype,
+    val tilstand: Arbeidsgiveroppgavetilstand,
+) : DispatchContent {
+    override val partitionKey: String get() = orgnummer.value
+
+    override fun toString(): String = "ArbeidsgiveroppgaveUpdate(tilstand=$tilstand)"
+}
 
 /** Kalenderavtale state in Arbeidsgivernotifikasjoner. */
 @InternalBudstikkaWire

@@ -128,13 +128,19 @@ object FacadeOnlyProducer {
             sendingWindow = SendingWindow.ONGOING,
         )
 
-    fun arbeidsgivervarselInactivate(eventId: EventId): EncodedDispatch =
-        Budstikka.arbeidsgivervarselInactivate(
+    fun arbeidsgivervarselDelete(eventId: EventId): EncodedDispatch =
+        Budstikka.arbeidsgivervarselDelete(
             eventId = eventId,
             reference = "fixture-5",
             orgnummer = orgnummer,
             sakstype = Arbeidsgiversak.Type.DIALOGMOTE,
         )
+
+    fun arbeidsgiveroppgaveComplete(eventId: EventId): EncodedDispatch =
+        Budstikka.arbeidsgiveroppgaveComplete(eventId, "fixture-7", orgnummer, Arbeidsgiversak.Type.DIALOGMOTE)
+
+    fun arbeidsgiveroppgaveExpire(eventId: EventId): EncodedDispatch =
+        Budstikka.arbeidsgiveroppgaveExpire(eventId, "fixture-8", orgnummer, Arbeidsgiversak.Type.OPPFOLGINGSPLAN)
 
     fun kalenderavtaleCreate(eventId: EventId): EncodedDispatch =
         Budstikka.kalenderavtaleCreate(

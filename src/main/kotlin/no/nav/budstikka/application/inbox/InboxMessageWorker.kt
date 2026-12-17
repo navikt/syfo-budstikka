@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import no.nav.budstikka.application.logging.ApplicationMdc
 import no.nav.budstikka.application.logging.MdcKeys
 import no.nav.budstikka.application.logging.applicationLogger
+import no.nav.budstikka.application.logging.referenceForLogging
 import no.nav.budstikka.application.port.ClaimedInboxMessage
 import no.nav.budstikka.application.port.InboxClaim
 import no.nav.budstikka.application.port.InboxMessageRepository
@@ -45,7 +46,8 @@ class InboxMessageWorker(
     private suspend fun processClaimed(claimed: ClaimedInboxMessage) {
         val message = claimed.message
         val dispatch = Dispatch(reference = message.reference, content = message.content)
-        ApplicationMdc.putCloseable(MdcKeys.REFERENCE, message.reference).use {
+        val referenceContext = dispatch.referenceForLogging()?.let { ApplicationMdc.putCloseable(MdcKeys.REFERENCE, it) }
+        referenceContext.use {
             withContext(MDCContext()) {
                 if (!repository.beginAttempt(claimed.claim, config.maxAttempts)) {
                     // A peer reclaimed or terminated the row, or the poison gate owns its spent attempts.

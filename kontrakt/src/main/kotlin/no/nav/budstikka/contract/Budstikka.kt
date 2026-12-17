@@ -543,7 +543,7 @@ object Budstikka {
         )
 
     /**
-     * Closes an Arbeidsgivervarsel created with a sakstype overload by deleting it permanently. Use
+     * Permanently deletes a BESKJED or OPPGAVE created with a sakstype overload. Use
      * the same [reference], [orgnummer] and [sakstype] as for creation, and a new [eventId] for this
      * operation. Retry reuses that event id.
      *
@@ -552,7 +552,7 @@ object Budstikka {
      * later; the sending-window case is tracked in #26. Nor does it stop SMS or email already ordered.
      * A notification created without a sakstype cannot be closed this way.
      */
-    fun arbeidsgivervarselInactivate(
+    fun arbeidsgivervarselDelete(
         eventId: EventId,
         reference: String,
         orgnummer: Orgnummer,
@@ -562,6 +562,30 @@ object Budstikka {
         orgnummer.requireOrgnummer()
         return ArbeidsgivervarselInactivate(reference, orgnummer, sakstype.toWire()).encode(eventId, reference)
     }
+
+    /**
+     * Marks an OPPGAVE as completed by the employer, without deleting it or changing its deletion
+     * schedule. Reuse [reference], [orgnummer] and [sakstype] from creation. Persist a new [eventId]
+     * for this operation and reuse it on retry. A missing task counts as handled; this does not
+     * cancel a pending creation.
+     */
+    fun arbeidsgiveroppgaveComplete(
+        eventId: EventId,
+        reference: String,
+        orgnummer: Orgnummer,
+        sakstype: Arbeidsgiversak.Type,
+    ): EncodedDispatch = encodeArbeidsgiveroppgaveUpdate(eventId, reference, orgnummer, sakstype, Arbeidsgiveroppgavetilstand.UTFOERT)
+
+    /**
+     * Marks an OPPGAVE as expired instead of completed. Uses the same keys, retry rules and
+     * deletion schedule as [arbeidsgiveroppgaveComplete]. A completed task stays completed.
+     */
+    fun arbeidsgiveroppgaveExpire(
+        eventId: EventId,
+        reference: String,
+        orgnummer: Orgnummer,
+        sakstype: Arbeidsgiversak.Type,
+    ): EncodedDispatch = encodeArbeidsgiveroppgaveUpdate(eventId, reference, orgnummer, sakstype, Arbeidsgiveroppgavetilstand.UTGAATT)
 
     /**
      * Brev: a document distributed to the Sykmeldt through dokumentdistribusjon. By default
@@ -908,6 +932,27 @@ private fun encodeArbeidsgivervarselInSak(
         sakstype = sakstype,
         saksstatus = saksstatus,
     ).encode(eventId, reference)
+}
+
+private fun encodeArbeidsgiveroppgaveUpdate(
+    eventId: EventId,
+    reference: String,
+    orgnummer: Orgnummer,
+    sakstype: Arbeidsgiversak.Type,
+    tilstand: Arbeidsgiveroppgavetilstand,
+): EncodedDispatch {
+    val update = ArbeidsgiveroppgaveUpdate(orgnummer, sakstype.toWire(), tilstand)
+    update.requireValidTarget(reference)
+    return update.encode(eventId, reference)
+}
+
+/** The facade and Kafka reader must reject the same invalid targets before a Fager call. */
+@InternalBudstikkaWire
+fun ArbeidsgiveroppgaveUpdate.requireValidTarget(reference: String) {
+    requireReference(reference)
+    // JSON can represent NUL, but PostgreSQL text cannot store it in the inbox batch.
+    require('\u0000' !in reference) { "reference must not contain NUL" }
+    orgnummer.requireOrgnummer()
 }
 
 private fun Arbeidsgivervarsel.Recipient.toWireRecipient(): ArbeidsgiverRecipient =

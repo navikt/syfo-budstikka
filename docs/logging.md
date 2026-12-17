@@ -27,7 +27,9 @@ identity numbers, notification text, tokens, raw downstream responses, or except
 may contain sensitive input. Attach a cause only when the outcome's existing privacy policy permits
 the stack trace. Otherwise expose a safe exception type or bounded reason without the throwable.
 MDC remains responsible for cross-step correlation fields such as `event_id`, `reference`,
-`consumer`, and `worker`.
+`consumer`, and `worker`. For [arbeidsgivervarsler](sende-varsler.md#eventid-retry-og-partisjonering),
+omit `reference` from both MDC and structured fields, including on failure. Correlate by
+`event_id` and `delivery_id` instead.
 
 When adding an event:
 

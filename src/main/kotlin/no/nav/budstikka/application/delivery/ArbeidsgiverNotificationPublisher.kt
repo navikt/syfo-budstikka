@@ -1,6 +1,7 @@
 package no.nav.budstikka.application.delivery
 
 import no.nav.budstikka.contract.ArbeidsgiverMeldingstype
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.PersonIdentifier
 import kotlin.time.Instant
 
@@ -21,13 +22,13 @@ data class ArbeidsgiverNotificationRequest(
             "hasGrupperingsid=${grupperingsid != null}, recipient=$recipient)"
 }
 
-/** The notification to delete (merkelapp and eksternId) and the correlation id for this attempt. */
-data class ArbeidsgiverNotificationDeleteRequest(
+/** The original notification's identity and the correlation id of the operation targeting it. */
+data class ArbeidsgiverNotificationTarget(
     val eksternId: String,
     val tag: String,
     val correlationId: String,
 ) {
-    override fun toString(): String = "ArbeidsgiverNotificationDeleteRequest()"
+    override fun toString(): String = "ArbeidsgiverNotificationTarget()"
 }
 
 sealed interface ArbeidsgiverNotificationRecipient {
@@ -64,7 +65,7 @@ data class NarmesteLederExternalVarsling(
 }
 
 sealed interface ArbeidsgiverNotificationResponse {
-    /** The operation is accepted, including deletion of an already absent target. */
+    /** Includes an already absent target and expiry of an already completed task. */
     data object Published : ArbeidsgiverNotificationResponse
 
     data class Rejected(
@@ -88,5 +89,10 @@ sealed interface ArbeidsgiverNotificationResponse {
 interface ArbeidsgiverNotificationPublisher {
     suspend fun publish(request: ArbeidsgiverNotificationRequest): ArbeidsgiverNotificationResponse
 
-    suspend fun delete(request: ArbeidsgiverNotificationDeleteRequest): ArbeidsgiverNotificationResponse
+    suspend fun delete(target: ArbeidsgiverNotificationTarget): ArbeidsgiverNotificationResponse
+
+    suspend fun updateOppgave(
+        target: ArbeidsgiverNotificationTarget,
+        tilstand: Arbeidsgiveroppgavetilstand,
+    ): ArbeidsgiverNotificationResponse
 }

@@ -3,6 +3,8 @@ package no.nav.produsenteksempel
 import no.nav.budstikka.contract.AltinnResource
 import no.nav.budstikka.contract.ArbeidsgiverMeldingstype
 import no.nav.budstikka.contract.ArbeidsgiverRecipient
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.ArbeidsgivervarselInactivate
 import no.nav.budstikka.contract.BrevCreate
@@ -34,6 +36,8 @@ import no.nav.budstikka.contract.Sakstilknytning
 typealias RawAltinnResource = AltinnResource // opt-in-probe
 typealias RawArbeidsgiverMeldingstype = ArbeidsgiverMeldingstype // opt-in-probe
 typealias RawArbeidsgiverRecipient = ArbeidsgiverRecipient // opt-in-probe
+typealias RawArbeidsgiveroppgaveUpdate = ArbeidsgiveroppgaveUpdate // opt-in-probe
+typealias RawArbeidsgiveroppgavetilstand = Arbeidsgiveroppgavetilstand // opt-in-probe
 typealias RawArbeidsgivervarselCreate = ArbeidsgivervarselCreate // opt-in-probe
 typealias RawArbeidsgivervarselInactivate = ArbeidsgivervarselInactivate // opt-in-probe
 typealias RawBrevCreate = BrevCreate // opt-in-probe

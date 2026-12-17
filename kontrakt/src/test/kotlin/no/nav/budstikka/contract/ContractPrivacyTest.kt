@@ -123,6 +123,7 @@ class ContractPrivacyTest :
                         visibleUntil = Instant.parse("2026-01-01T00:00:00Z"),
                     ),
                     ArbeidsgivervarselInactivate(reference = SYNTHETIC_REFERENCE, orgnummer = SYNTHETIC_ORGNUMMER),
+                    ArbeidsgiveroppgaveUpdate(SYNTHETIC_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTFOERT),
                     BrevCreate(
                         personIdentifier = SYNTHETIC_SYKMELDT,
                         journalpostId = SYNTHETIC_JOURNALPOST_ID,
@@ -305,12 +306,26 @@ class ContractPrivacyTest :
                             sykmeldt = SYNTHETIC_SYKMELDT,
                             microfrontendId = SYNTHETIC_MICROFRONTEND_ID,
                         ),
-                    "arbeidsgivervarselInactivate" to
-                        Budstikka.arbeidsgivervarselInactivate(
+                    "arbeidsgivervarselDelete" to
+                        Budstikka.arbeidsgivervarselDelete(
                             eventId = EVENT_ID,
                             reference = SYNTHETIC_REFERENCE,
                             orgnummer = SYNTHETIC_ORGNUMMER,
                             sakstype = Arbeidsgiversak.Type.DIALOGMOTE,
+                        ),
+                    "arbeidsgiveroppgaveComplete" to
+                        Budstikka.arbeidsgiveroppgaveComplete(
+                            EVENT_ID,
+                            SYNTHETIC_REFERENCE,
+                            SYNTHETIC_ORGNUMMER,
+                            Arbeidsgiversak.Type.DIALOGMOTE,
+                        ),
+                    "arbeidsgiveroppgaveExpire" to
+                        Budstikka.arbeidsgiveroppgaveExpire(
+                            EVENT_ID,
+                            SYNTHETIC_REFERENCE,
+                            SYNTHETIC_ORGNUMMER,
+                            Arbeidsgiversak.Type.DIALOGMOTE,
                         ),
                     "arbeidsgivervarselCreate with sakstype" to
                         Budstikka.arbeidsgivervarselCreate(

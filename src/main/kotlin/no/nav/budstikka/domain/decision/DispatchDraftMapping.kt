@@ -1,5 +1,6 @@
 package no.nav.budstikka.domain.decision
 
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.ArbeidsgivervarselInactivate
 import no.nav.budstikka.contract.BrevCreate
@@ -31,6 +32,7 @@ internal fun DispatchContent.gatedPerson(): PersonIdentifier? =
         is LedervarselCreate,
         is LedervarselInactivate,
         is DittSykefravaerInactivate,
+        is ArbeidsgiveroppgaveUpdate,
         is ArbeidsgivervarselCreate,
         is ArbeidsgivervarselInactivate,
         is MicrofrontendEnable,
@@ -49,6 +51,7 @@ internal fun DispatchContent.gatedSendingWindow(): SendingWindow? =
         is BrukervarselInactivate,
         is LedervarselInactivate,
         is DittSykefravaerInactivate,
+        is ArbeidsgiveroppgaveUpdate,
         is ArbeidsgivervarselInactivate,
         is BrevCreate,
         is MicrofrontendEnable,
@@ -83,6 +86,9 @@ internal fun DispatchContent.toDeliveryDraft(reference: String): DeliveryDraft =
 
         is ArbeidsgivervarselInactivate ->
             draft(reference, Operation.INACTIVATE, Channel.ARBEIDSGIVERVARSEL, Recipient.Virksomhet(orgnummer))
+
+        is ArbeidsgiveroppgaveUpdate ->
+            draft(reference, Operation.UPDATE, Channel.ARBEIDSGIVERVARSEL, Recipient.Virksomhet(orgnummer))
 
         is BrevCreate ->
             draft(reference, Operation.CREATE, Channel.BREV, Recipient.Person(personIdentifier))

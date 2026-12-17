@@ -8,11 +8,13 @@ import no.nav.budstikka.application.logging.MdcKeys
 import no.nav.budstikka.application.logging.applicationLogger
 import no.nav.budstikka.application.port.InboxMessage
 import no.nav.budstikka.application.port.InboxMessageRepository
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.Dispatch
 import no.nav.budstikka.contract.DispatchHeader
 import no.nav.budstikka.contract.NarmesteLeder
 import no.nav.budstikka.contract.dispatchJson
+import no.nav.budstikka.contract.requireValidTarget
 import no.nav.budstikka.infrastructure.database.dispatch.DeadLetterMessageRepository
 import no.nav.budstikka.infrastructure.database.dispatch.DeadLetterRecord
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -168,7 +170,10 @@ private fun isAllowedLeaderLink(link: String): Boolean =
 
 internal fun parseDispatch(payload: String): ParseResult =
     try {
-        ParseResult.Success(dispatchJson.decodeFromString<Dispatch>(payload))
+        val dispatch = dispatchJson.decodeFromString<Dispatch>(payload)
+        val content = dispatch.content
+        if (content is ArbeidsgiveroppgaveUpdate) content.requireValidTarget(dispatch.reference)
+        ParseResult.Success(dispatch)
     } catch (_: SerializationException) {
         ParseResult.Failure
     } catch (_: IllegalArgumentException) {

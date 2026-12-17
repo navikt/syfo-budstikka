@@ -76,7 +76,7 @@ fun main() {
         )
     val closeEventId = EventId(UUID.fromString("00000000-0000-4000-8000-000000000102"))
     val employerClose =
-        Budstikka.arbeidsgivervarselInactivate(
+        Budstikka.arbeidsgivervarselDelete(
             eventId = closeEventId,
             reference = employerReference,
             orgnummer = Orgnummer("999999999"),

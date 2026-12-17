@@ -1,5 +1,6 @@
 package no.nav.budstikka.infrastructure.client
 
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import com.apollographql.apollo.api.Optional
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
@@ -13,12 +14,15 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
+import io.ktor.utils.io.ByteChannel
+import kotlinx.coroutines.CancellationException
 import no.nav.budstikka.application.delivery.AltinnExternalVarsling
-import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationDeleteRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationRecipient
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationResponse
+import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationTarget
 import no.nav.budstikka.contract.ArbeidsgiverMeldingstype
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.PersonIdentifier
 import no.nav.budstikka.infrastructure.auth.TokenProvider
 import no.nav.budstikka.infrastructure.client.config.ArbeidsgiverNotifikasjonConfig
@@ -28,6 +32,7 @@ import no.nav.budstikka.infrastructure.client.fager.generated.type.MottakerInput
 import no.nav.budstikka.infrastructure.client.fager.generated.type.NaermesteLederMottakerInput
 import no.nav.budstikka.infrastructure.client.fager.generated.type.NotifikasjonInput
 import no.nav.budstikka.infrastructure.client.fager.generated.type.NyBeskjedInput
+import java.io.IOException
 import kotlin.time.Instant
 
 class ArbeidsgiverNotifikasjonClientTest :
@@ -43,7 +48,7 @@ class ArbeidsgiverNotifikasjonClientTest :
                         respond("""{"data":{"hardDeleteNotifikasjonByEksternId_V2":{"__typename":"$result"}}}""", HttpStatusCode.OK)
                     }
                 val deletion =
-                    ArbeidsgiverNotificationDeleteRequest(
+                    ArbeidsgiverNotificationTarget(
                         eksternId = "sensitive-notification-target",
                         tag = "Dialogmøte",
                         correlationId = "00000000-0000-0000-0000-000000000099",
@@ -63,7 +68,7 @@ class ArbeidsgiverNotifikasjonClientTest :
                         """{"data":{"hardDeleteNotifikasjonByEksternId_V2":{"__typename":"$typeName","feilmelding":"sensitive target"}}}""",
                         HttpStatusCode.OK,
                     )
-                }.delete(deletion()) shouldBe
+                }.delete(target()) shouldBe
                     ArbeidsgiverNotificationResponse.Rejected(
                         "Arbeidsgiver notification API rejected request: $typeName",
                     )
@@ -79,10 +84,81 @@ class ArbeidsgiverNotifikasjonClientTest :
             ).forEach { (status, response) ->
                 val error =
                     shouldThrow<IllegalStateException> {
-                        client { respond(response, status) }.delete(deletion())
+                        client { respond(response, status) }.delete(target())
                     }
                 error.message.orEmpty() shouldNotContain "sensitive target"
                 error.cause shouldBe null
+            }
+        }
+
+        listOf(
+            Triple(
+                Arbeidsgiveroppgavetilstand.UTFOERT,
+                "oppgaveUtfoertByEksternId_V2",
+                listOf("OppgaveUtfoertVellykket", "NotifikasjonFinnesIkke"),
+            ),
+            Triple(
+                Arbeidsgiveroppgavetilstand.UTGAATT,
+                "oppgaveUtgaattByEksternId",
+                listOf("OppgaveUtgaattVellykket", "NotifikasjonFinnesIkke", "OppgavenErAlleredeUtfoert"),
+            ),
+        ).forEach { (tilstand, mutation, accepted) ->
+            test("$tilstand only updates the targeted task, including when it is already closed") {
+                accepted.forEach { result ->
+                    val bodies = mutableListOf<String>()
+                    val client =
+                        client { request ->
+                            bodies += (request.body as TextContent).text
+                            request.headers["X-Request-ID"] shouldBe target().correlationId
+                            respond("""{"data":{"$mutation":{"__typename":"$result"}}}""", HttpStatusCode.OK)
+                        }
+
+                    client.updateOppgave(target(), tilstand) shouldBe ArbeidsgiverNotificationResponse.Published
+
+                    val body = bodies.single()
+                    body shouldContain "$mutation("
+                    body shouldContain """"merkelapp":"Dialogmøte""""
+                    body shouldContain """"eksternId":"sensitive target""""
+                    body shouldNotContain "hardDelete"
+                    body shouldNotContain "nyLenke"
+                }
+            }
+
+            test("$tilstand rejects known errors without exposing external data and retries unknown responses") {
+                fun respondingWith(result: String) =
+                    client {
+                        respond("""{"data":{"$mutation":{"__typename":"$result","feilmelding":"sensitive target"}}}""", HttpStatusCode.OK)
+                    }
+
+                listOf("UgyldigMerkelapp", "UkjentProdusent").forEach { result ->
+                    respondingWith(result).updateOppgave(target(), tilstand) shouldBe
+                        ArbeidsgiverNotificationResponse.Rejected("Arbeidsgiver notification API rejected request: $result")
+                }
+                val error = shouldThrow<IllegalStateException> { respondingWith("UnknownResult").updateOppgave(target(), tilstand) }
+                error.message.orEmpty() shouldNotContain "sensitive target"
+            }
+        }
+
+        test("batch aborts after Fager transport and body read failures never expose the underlying diagnostics") {
+            val canary = "synthetic-private-transport-data"
+
+            fun failure() = IOException(canary, IllegalStateException(canary))
+            val failedRequest = client { throw failure() }
+            val failedBody = client { respond(ByteChannel().apply { cancel(failure()) }, HttpStatusCode.OK) }
+
+            listOf(failedRequest, failedBody).forEach { failingClient ->
+                val failures =
+                    drainOneAbortingItem(eventId = "synthetic-fager-event") {
+                        failingClient.updateOppgave(target(), Arbeidsgiveroppgavetilstand.UTFOERT)
+                    }
+                val abort = failures.single { it.throwableProxy != null }
+                ThrowableProxyUtil.asString(abort.throwableProxy).contains(canary) shouldBe false
+            }
+        }
+
+        test("cancellation of a Fager call is not turned into a retryable failure") {
+            shouldThrow<CancellationException> {
+                client { throw CancellationException("stopping") }.updateOppgave(target(), Arbeidsgiveroppgavetilstand.UTGAATT)
             }
         }
 
@@ -356,7 +432,7 @@ private fun client(handler: MockRequestHandler) =
         },
     )
 
-private fun deletion() = ArbeidsgiverNotificationDeleteRequest("sensitive target", "Dialogmøte", "technical-event-id")
+private fun target() = ArbeidsgiverNotificationTarget("sensitive target", "Dialogmøte", "technical-event-id")
 
 private fun request(
     tag: String = "Dialogmøte",

@@ -40,7 +40,7 @@ class PostgresInboxMessageRepository(
         if (messages.isEmpty()) {
             return
         }
-        database.transact {
+        database.persistMessageBatch {
             val now = Clock.System.now()
             InboxMessageTable.batchInsert(messages.withIndex(), ignore = true) { (index, message) ->
                 this[InboxMessageTable.eventId] = message.eventId

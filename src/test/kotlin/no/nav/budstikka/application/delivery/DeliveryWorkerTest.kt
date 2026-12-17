@@ -11,6 +11,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotBeBlank
+import io.kotest.matchers.string.shouldNotContain
 import no.nav.budstikka.application.logging.MdcKeys
 import no.nav.budstikka.application.port.ClaimToken
 import no.nav.budstikka.application.port.ClaimedDelivery
@@ -20,6 +21,8 @@ import no.nav.budstikka.application.worker.AlreadyLoggedWorkerFailure
 import no.nav.budstikka.application.worker.LeaseBudgetDrainer
 import no.nav.budstikka.application.worker.LeaseDrainConfig
 import no.nav.budstikka.application.worker.LeaseWorkerLogEvents
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.BrukervarselCreate
 import no.nav.budstikka.contract.BrukervarselInactivate
@@ -28,6 +31,7 @@ import no.nav.budstikka.contract.MicrofrontendEnable
 import no.nav.budstikka.contract.NarmesteLeder
 import no.nav.budstikka.contract.Oppgavetype
 import no.nav.budstikka.contract.PersonIdentifier
+import no.nav.budstikka.contract.Sakstype
 import no.nav.budstikka.contract.SendingWindow
 import no.nav.budstikka.contract.Varseltype
 import no.nav.budstikka.domain.decision.Channel
@@ -37,6 +41,7 @@ import no.nav.budstikka.fakes.TEST_ORGNUMMER
 import no.nav.budstikka.fakes.TEST_SYKMELDT
 import no.nav.budstikka.infrastructure.MutableClock
 import no.nav.budstikka.infrastructure.worker.BackgroundLoop
+import no.nav.budstikka.testsupport.renderedLogData
 import no.nav.budstikka.testsupport.structuredFields
 import org.slf4j.LoggerFactory
 import java.util.UUID
@@ -219,7 +224,7 @@ class DeliveryWorkerTest :
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Delivery sent successfully") }) {
+            with(appender.deliveryLog(deliveryId, "Delivery sent successfully")) {
                 level shouldBe Level.INFO
                 val fields = structuredFields()
                 fields[MdcKeys.EVENT_ID] shouldBe "00000000-0000-0000-0000-000000000301"
@@ -227,6 +232,48 @@ class DeliveryWorkerTest :
                 fields[MdcKeys.REFERENCE] shouldBe "ref-1"
                 mdcPropertyMap[MdcKeys.EVENT_ID] shouldBe "00000000-0000-0000-0000-000000000301"
                 mdcPropertyMap[MdcKeys.REFERENCE] shouldBe "ref-1"
+            }
+        }
+
+        test("arbeidsgivervarsel logs omit the reference on success, rejection and retry") {
+            val reference = "synthetic-employer-reference"
+            val deliveries =
+                List(3) {
+                    validMicrofrontendDelivery(UUID.randomUUID()).copy(
+                        inboxEventId = UUID.randomUUID(),
+                        channel = Channel.ARBEIDSGIVERVARSEL,
+                        reference = reference,
+                        payload = ArbeidsgiveroppgaveUpdate(TEST_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTGAATT),
+                    )
+                }
+            val handler =
+                ChannelHandler { delivery ->
+                    when (delivery.id) {
+                        deliveries[0].id -> DeliveryOutcome.Sent
+                        deliveries[1].id -> DeliveryOutcome.Failed("UgyldigMerkelapp")
+                        else -> error("Lost acknowledgement")
+                    }
+                }
+            val loggers = listOf(DeliveryWorker::class.java, LeaseBudgetDrainer::class.java).map { LoggerFactory.getLogger(it) as Logger }
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            loggers.forEach { it.addAppender(appender) }
+            try {
+                workerWith(
+                    PollingDeliveryRepository(deliveries),
+                    RecordingMicrofrontendPublisher(),
+                    handlers = mapOf(Channel.ARBEIDSGIVERVARSEL to handler),
+                ).runOnce()
+            } finally {
+                loggers.forEach { it.detachAppender(appender) }
+                appender.stop()
+            }
+
+            deliveries.forEach { delivery ->
+                val log = appender.list.single { it.structuredFields()[MdcKeys.DELIVERY_ID] == delivery.id.toString() }
+                log.mdcPropertyMap[MdcKeys.EVENT_ID] shouldBe delivery.inboxEventId.toString()
+                log.mdcPropertyMap.containsKey(MdcKeys.REFERENCE) shouldBe false
+                log.structuredFields().containsKey(MdcKeys.REFERENCE) shouldBe false
+                log.renderedLogData() shouldNotContain reference
             }
         }
 
@@ -248,7 +295,7 @@ class DeliveryWorkerTest :
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Marked delivery as FAILED") }) {
+            with(appender.deliveryLog(deliveryId, "Marked delivery as FAILED")) {
                 level shouldBe Level.WARN
                 val fields = structuredFields()
                 fields["event_type"] shouldBe DeliveryLogEvents.markedFailed.name
@@ -281,7 +328,7 @@ class DeliveryWorkerTest :
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Failed processing claimed row") }) {
+            with(appender.deliveryLog(deliveryId, "Failed processing claimed row")) {
                 level shouldBe Level.WARN
                 val fields = structuredFields()
                 fields["event_type"] shouldBe LeaseWorkerLogEvents.claimedRowProcessingFailed.name
@@ -296,13 +343,14 @@ class DeliveryWorkerTest :
 
         test("systemic abort log carries channel and handler with useful stacktrace") {
             val deliveryId = UUID.fromString("00000000-0000-0000-0000-000000000213")
+            val abortId = UUID.fromString("00000000-0000-0000-0000-000000000215")
             val repository =
                 PollingDeliveryRepository(
                     deliveries =
                         listOf(
                             validMicrofrontendDelivery(deliveryId),
                             validMicrofrontendDelivery(UUID.fromString("00000000-0000-0000-0000-000000000214")),
-                            validMicrofrontendDelivery(UUID.fromString("00000000-0000-0000-0000-000000000215")),
+                            validMicrofrontendDelivery(abortId),
                         ),
                 )
             val publisher = RecordingMicrofrontendPublisher()
@@ -324,7 +372,7 @@ class DeliveryWorkerTest :
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Aborting batch drain") }) {
+            with(appender.deliveryLog(abortId, "Aborting batch drain")) {
                 level shouldBe Level.ERROR
                 val fields = structuredFields()
                 fields["event_type"] shouldBe LeaseWorkerLogEvents.batchDrainAborted.name
@@ -468,6 +516,11 @@ class DeliveryWorkerTest :
             repository.claimCount.get() shouldBe claimCountAfterClose
         }
     })
+
+private fun ListAppender<ILoggingEvent>.deliveryLog(
+    id: UUID,
+    message: String,
+) = list.single { it.structuredFields()[MdcKeys.DELIVERY_ID] == id.toString() && it.formattedMessage.contains(message) }
 
 private fun workerWith(
     repository: PollingDeliveryRepository,

@@ -3,16 +3,19 @@ package no.nav.budstikka.infrastructure.client
 import com.apollographql.apollo.api.Optional
 import io.ktor.client.HttpClient
 import no.nav.budstikka.application.delivery.AltinnExternalVarsling
-import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationDeleteRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationPublisher
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationRecipient
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationRequest
 import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationResponse
+import no.nav.budstikka.application.delivery.ArbeidsgiverNotificationTarget
 import no.nav.budstikka.application.delivery.NarmesteLederExternalVarsling
 import no.nav.budstikka.contract.ArbeidsgiverMeldingstype
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
 import no.nav.budstikka.infrastructure.auth.TokenProvider
 import no.nav.budstikka.infrastructure.client.config.ArbeidsgiverNotifikasjonConfig
+import no.nav.budstikka.infrastructure.client.fager.generated.CompleteOppgaveMutation
 import no.nav.budstikka.infrastructure.client.fager.generated.DeleteNotifikasjonMutation
+import no.nav.budstikka.infrastructure.client.fager.generated.ExpireOppgaveMutation
 import no.nav.budstikka.infrastructure.client.fager.generated.NyBeskjedMutation
 import no.nav.budstikka.infrastructure.client.fager.generated.NyOppgaveMutation
 import no.nav.budstikka.infrastructure.client.fager.generated.type.AltinnRessursMottakerInput
@@ -57,8 +60,8 @@ class ArbeidsgiverNotifikasjonClient(
                 }
         }
 
-    override suspend fun delete(request: ArbeidsgiverNotificationDeleteRequest): ArbeidsgiverNotificationResponse =
-        executor.execute(request.correlationId, DeleteNotifikasjonMutation(request.tag, request.eksternId)) { data ->
+    override suspend fun delete(target: ArbeidsgiverNotificationTarget): ArbeidsgiverNotificationResponse =
+        executor.execute(target.correlationId, DeleteNotifikasjonMutation(target.tag, target.eksternId)) { data ->
             val result = data.hardDeleteNotifikasjonByEksternId_V2
             when {
                 result.onHardDeleteNotifikasjonVellykket != null || result.onNotifikasjonFinnesIkke != null ->
@@ -67,6 +70,21 @@ class ArbeidsgiverNotifikasjonClient(
                 result.onUkjentProdusent != null -> rejected("UkjentProdusent")
                 else -> error("Arbeidsgiver notification API returned an unexpected hard-delete result")
             }
+        }
+
+    override suspend fun updateOppgave(
+        target: ArbeidsgiverNotificationTarget,
+        tilstand: Arbeidsgiveroppgavetilstand,
+    ): ArbeidsgiverNotificationResponse =
+        when (tilstand) {
+            Arbeidsgiveroppgavetilstand.UTFOERT ->
+                executor.execute(target.correlationId, CompleteOppgaveMutation(target.tag, target.eksternId)) { data ->
+                    data.oppgaveUtfoertByEksternId_V2.toNotificationResponse()
+                }
+            Arbeidsgiveroppgavetilstand.UTGAATT ->
+                executor.execute(target.correlationId, ExpireOppgaveMutation(target.tag, target.eksternId)) { data ->
+                    data.oppgaveUtgaattByEksternId.toNotificationResponse()
+                }
         }
 
     private fun ArbeidsgiverNotificationRequest.toNyBeskjedMutation() =
@@ -188,6 +206,23 @@ class ArbeidsgiverNotifikasjonClient(
                 rejected("UgyldigPaaminnelseTidspunkt")
             else ->
                 error("Arbeidsgiver notification API returned an unexpected NyOppgave result")
+        }
+
+    private fun CompleteOppgaveMutation.OppgaveUtfoertByEksternId_V2.toNotificationResponse(): ArbeidsgiverNotificationResponse =
+        when {
+            onOppgaveUtfoertVellykket != null || onNotifikasjonFinnesIkke != null -> ArbeidsgiverNotificationResponse.Published
+            onUgyldigMerkelapp != null -> rejected("UgyldigMerkelapp")
+            onUkjentProdusent != null -> rejected("UkjentProdusent")
+            else -> error("Arbeidsgiver notification API returned an unexpected completion result")
+        }
+
+    private fun ExpireOppgaveMutation.OppgaveUtgaattByEksternId.toNotificationResponse(): ArbeidsgiverNotificationResponse =
+        when {
+            onOppgaveUtgaattVellykket != null || onOppgavenErAlleredeUtfoert != null || onNotifikasjonFinnesIkke != null ->
+                ArbeidsgiverNotificationResponse.Published
+            onUgyldigMerkelapp != null -> rejected("UgyldigMerkelapp")
+            onUkjentProdusent != null -> rejected("UkjentProdusent")
+            else -> error("Arbeidsgiver notification API returned an unexpected expiry result")
         }
 
     private fun ongoingSendTime() =

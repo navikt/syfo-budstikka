@@ -11,8 +11,13 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotContain
 import no.nav.budstikka.application.logging.MdcKeys
 import no.nav.budstikka.application.port.ClaimToken
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
+import no.nav.budstikka.contract.Arbeidsgiveroppgavetilstand
+import no.nav.budstikka.contract.Sakstype
 import no.nav.budstikka.domain.decision.Channel
 import no.nav.budstikka.domain.decision.DeliveryDraft
+import no.nav.budstikka.domain.decision.toDeliveryDraft
+import no.nav.budstikka.fakes.TEST_ORGNUMMER
 import no.nav.budstikka.fakes.brukervarselDraft
 import no.nav.budstikka.fakes.inboxMessage
 import no.nav.budstikka.fakes.microfrontendDraft
@@ -300,17 +305,28 @@ class DeliveryRepositoryIntegrationTest :
             saveDraft("poison-ref", microfrontendDraft())
             val deliveryId = rowForReference("poison-ref")[DeliveryTable.id]
             makePoison(deliveryId, attempt = 2)
+            val reference = "synthetic-employer-reference"
+            val update = ArbeidsgiveroppgaveUpdate(TEST_ORGNUMMER, Sakstype.DIALOGMOTE, Arbeidsgiveroppgavetilstand.UTFOERT)
+            saveDraft(reference, update.toDeliveryDraft(reference))
+            val updateId = rowForReference(reference)[DeliveryTable.id]
+            makePoison(updateId, attempt = 2)
             val logbackLogger = LoggerFactory.getLogger(PostgresDeliveryRepository::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().apply { start() }
             logbackLogger.addAppender(appender)
             try {
-                repository.claim(limit = 10, lease = lease, maxAttempts = 2, channels = setOf(Channel.MICROFRONTEND))
+                val channels = setOf(Channel.MICROFRONTEND, Channel.ARBEIDSGIVERVARSEL)
+                repository.claim(limit = 10, lease = lease, maxAttempts = 2, channels = channels)
             } finally {
                 logbackLogger.detachAppender(appender)
                 appender.stop()
             }
 
-            with(appender.list.single { it.formattedMessage.contains("Failed poison delivery row") }) {
+            val logs = appender.list.filter { it.formattedMessage.contains("Failed poison delivery row") }
+            with(logs.single { it.structuredFields()[MdcKeys.DELIVERY_ID] == updateId.toString() }) {
+                structuredFields().containsKey(MdcKeys.REFERENCE) shouldBe false
+                renderedLogData() shouldNotContain reference
+            }
+            with(logs.single { it.structuredFields()[MdcKeys.DELIVERY_ID] == deliveryId.toString() }) {
                 level shouldBe Level.ERROR
                 val fields = structuredFields()
                 fields["event_type"] shouldBe DeliveryRepositoryLogEvents.poisonRowFailed.name

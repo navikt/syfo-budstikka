@@ -3,8 +3,11 @@ package no.nav.budstikka.application.delivery
 import no.nav.budstikka.application.port.ClaimedDelivery
 import no.nav.budstikka.contract.AltinnResource
 import no.nav.budstikka.contract.ArbeidsgiverRecipient
+import no.nav.budstikka.contract.ArbeidsgiveroppgaveUpdate
 import no.nav.budstikka.contract.ArbeidsgivervarselCreate
 import no.nav.budstikka.contract.ArbeidsgivervarselInactivate
+import no.nav.budstikka.contract.Orgnummer
+import no.nav.budstikka.contract.Sakstype
 import no.nav.budstikka.domain.NarmesteLederRelasjon
 import no.nav.budstikka.domain.decision.Channel
 import no.nav.budstikka.domain.decision.Decision
@@ -19,7 +22,7 @@ import no.nav.budstikka.contract.NarmesteLeder as NarmesteLederRecipient
  * has already waited for budstikka's delivery window. A requested external notification without a
  * leader email fails the entire delivery terminally; it does not degrade to in-app only. With a
  * sakstype, the notification goes in the Budstikka-owned sak of that type for the recipient; without
- * one, it keeps the producer's tag and optional sak link. Closing deletes the notification by its
+ * one, it keeps the producer's tag and optional sak link. Deletion and task updates use the original
  * merkelapp and eksternId, without recipient lookups or sak changes.
  */
 class ArbeidsgivervarselChannelHandler(
@@ -31,6 +34,7 @@ class ArbeidsgivervarselChannelHandler(
         when (val content = delivery.payload) {
             is ArbeidsgivervarselCreate -> send(delivery, content)
             is ArbeidsgivervarselInactivate -> delete(delivery, content)
+            is ArbeidsgiveroppgaveUpdate -> updateOppgave(delivery, content)
             else -> payloadFailure(delivery)
         }
 
@@ -90,23 +94,23 @@ class ArbeidsgivervarselChannelHandler(
         return saker.setStatus(CHANNEL, sak, status, delivery.correlationId()) ?: outcome
     }
 
-    /** Deletes the notification the close addresses, without recipient lookups or sak changes. */
     private suspend fun delete(
         delivery: ClaimedDelivery,
         close: ArbeidsgivervarselInactivate,
     ): DeliveryOutcome {
         val sakstype = close.sakstype ?: return DeliveryOutcome.Failed("${CHANNEL.name} closing requires a sakstype")
-        // No format checks: the facade validates, and a wrong orgnummer would look closed either way.
-        val request =
-            ArbeidsgiverNotificationDeleteRequest(
-                eksternId = referenceNotificationId(close.orgnummer, delivery.reference),
-                tag = sakstype.merkelapp,
-                correlationId = delivery.correlationId(),
-            )
         return withChannelHandlerFailureContext(CHANNEL, "deleting notification") {
-            publisher.delete(request)
+            publisher.delete(delivery.notificationTarget(close.orgnummer, sakstype))
         }.toDeliveryOutcome(CHANNEL)
     }
+
+    private suspend fun updateOppgave(
+        delivery: ClaimedDelivery,
+        update: ArbeidsgiveroppgaveUpdate,
+    ): DeliveryOutcome =
+        withChannelHandlerFailureContext(CHANNEL, "updating oppgave") {
+            publisher.updateOppgave(delivery.notificationTarget(update.orgnummer, update.sakstype), update.tilstand)
+        }.toDeliveryOutcome(CHANNEL)
 
     private suspend fun publish(request: ArbeidsgiverNotificationRequest): ArbeidsgiverNotificationResponse =
         withChannelHandlerFailureContext(CHANNEL, "publishing notification") {
@@ -124,6 +128,15 @@ private class Recipient(
 )
 
 private val CHANNEL = Channel.ARBEIDSGIVERVARSEL
+
+private fun ClaimedDelivery.notificationTarget(
+    orgnummer: Orgnummer,
+    sakstype: Sakstype,
+) = ArbeidsgiverNotificationTarget(
+    eksternId = referenceNotificationId(orgnummer, reference),
+    tag = sakstype.merkelapp,
+    correlationId = correlationId(),
+)
 
 /**
  * Why the notification cannot be delivered, or `null`. The facade refuses these already, but a
