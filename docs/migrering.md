@@ -59,6 +59,12 @@ Hvordan dialogmøtevarslene sendes gjennom Budstikka, står i
    risiko. Flyter som deler en tilstandsmaskin over flere oppfølgingshendelser
    flyttes sist, alltid på prosessgrense.
 
+### Separate microfrontender for møtebehov og dialogmøte
+
+Den gamle `syfo-dialog`-microfrontenden får kjøre ferdig for eksisterende prosesser. Nye produsenter bruker hver sin ID: `syfo-motebehov` for møtebehov fra syfomotebehov og `syfo-dialogmote` for dialogmøte fra isdialogmote. Ikke gjenbruk `syfo-dialog` mens gamle produsenter fortsatt kan sende kommandoer. Budstikka ordner beslutninger per person og microfrontend-ID, men garanterer ikke rekkefølgen mellom leveranser som allerede er laget; se [sende-varsler.md](sende-varsler.md#opprett-og-lukk). Med separate ID-er påvirker kommandoer for det ene kortet aldri det andre.
+
+Flytt møtebehov først, med målrettet backfill av eksisterende møtebehovsynlighet. Backfill flytter synligheten, ikke rutingen. Prosesser som er opprettet i esyfovarsel, rutes dit til de er ferdige (punkt 5), og esyfovarsel styrer da også `syfo-motebehov` for dem. Før kjøring må det være verifisert at ferdigstilling av en slik prosess slår av `syfo-motebehov`, ikke bare `syfo-dialog`. Verifiser også filter og resultat. Når syfomotebehov senere ruter nye prosesser til Budstikka, kan både esyfovarsel og Budstikka styre `syfo-motebehov` for samme person. Separate ID-er isolerer ikke disse to avsenderne: ferdigstilling av en gammel prosess i esyfovarsel kan skjule kortet for en nyere prosess i Budstikka. Cutover-verifikasjonen må dekke overlapp mellom gammel og ny ruting for samme person. Dialogmøte-cutover venter på avklaring av visning og synlighet når flere møter overlapper; se [#417](https://github.com/navikt/syfo-budstikka/issues/417). Dette er separat fra møtebehov-sporet. Se også [dialogmøteguiden](dialogmote.md#separate-microfrontender) og [ADR 0020](adr/0020-separate-microfrontend-ider-isolerer-migreringen.md).
+
 ## Åpen produktbeslutning: møtebehov
 
 `MotebehovVarselService` sender bare varsel til nærmeste leder når den

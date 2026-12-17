@@ -2,7 +2,7 @@
 
 > Overgangsdokument for flyttingen fra esyfovarsel. Slettes når esyfovarsel er slått av.
 
-Guiden viser hvilke Budstikka-kall isdialogmote bruker for dialogmøtehendelsene som i dag går gjennom esyfovarsel (`SM_DIALOGMOTE_*` og `NL_DIALOGMOTE_*`), og hvilke varsler som skal lukkes. Generelle regler står i [sende-varsler.md](sende-varsler.md), og cutover per møte i [migrering.md](migrering.md). Fakta om esyfovarsel er kontrollert mot [`navikt/esyfovarsel` `56ed5eb`](https://github.com/navikt/esyfovarsel/tree/56ed5eb), der tekstene ligger i `VarselTexts.kt`.
+Guiden viser hvilke Budstikka-kall isdialogmote bruker for dialogmøtehendelsene som i dag går gjennom esyfovarsel (`SM_DIALOGMOTE_*` og `NL_DIALOGMOTE_*`), og hvilke varsler som skal lukkes. Den nye løsningen skiller dialogmøte og møtebehov i hver sin microfrontend. Generelle regler står i [sende-varsler.md](sende-varsler.md), og cutover per flyt i [migrering.md](migrering.md). Fakta om esyfovarsel er kontrollert mot [`navikt/esyfovarsel` `56ed5eb`](https://github.com/navikt/esyfovarsel/tree/56ed5eb), der tekstene ligger i `VarselTexts.kt`.
 
 ## Forutsetninger
 
@@ -21,33 +21,33 @@ Bruk stabile UUID-er som isdialogmote allerede har, aldri fødselsnummer. isdial
 | Ditt Sykefravær | arbeidstakerbrevets uuid | `dittSykefravaerInactivate` |
 | Dine Sykmeldte | arbeidsgiverbrevets uuid | `dineSykmeldteVarselInactivate` |
 | Kalenderavtale | arbeidsgiverbrevets uuid for INNKALT, NYTT_TID_STED eller ENDRET | `kalenderavtaleUpdate`; hver tid/sted-versjon er en egen avtale |
-| Microfrontend | møtets uuid | Bare korrelasjon; Min side matcher på `syfo-dialog` |
 
 ## Sykmeldt
 
 Lenkebase i prod er `https://www.nav.no/syk/dialogmoter`. Ekstern varsling er `ExternalNotification.smsOnly()`. Ditt Sykefravær-meldinger får `visibleUntil` = nå + 4 uker.
 
-| Hendelse | Brukervarsel | Ditt Sykefravær | Microfrontend |
-| --- | --- | --- | --- |
-| INNKALT | `OPPGAVE` «Du er innkalt til dialogmøte - vi trenger svaret ditt», lenke `{base}/sykmeldt` | Opprett samme tekst. Lukk tidligere INNKALT, NYTT_TID_STED og ENDRET. | `microfrontendEnable("syfo-dialog", visibleUntil = møtetidspunkt)` |
-| NYTT_TID_STED | `OPPGAVE` «Dialogmøtet med Nav er flyttet» | Opprett «Du har mottatt et brev om endret dialogmøte». Lukk som over. | Ny enable med nytt `visibleUntil` |
-| ENDRET | `OPPGAVE` «Dialogmøtet med Nav er endret» | Som NYTT_TID_STED | Som NYTT_TID_STED |
-| AVLYST | `BESKJED` «Dialogmøtet med Nav er avlyst» | Opprett «Du har mottatt et brev om avlyst dialogmøte». Lukk som over. | `microfrontendDisable("syfo-dialog")` |
-| REFERAT | `BESKJED` «Du har mottatt et referat fra dialogmøte», lenke `{base}/sykmeldt/referat/{brevUuid}` | Opprett samme tekst. Lukk som over. | `microfrontendDisable("syfo-dialog")` |
-| LEST | `brukervarselInactivate` for brevet som er lest | Ingen endring | Ingen endring |
+| Hendelse | Brukervarsel | Ditt Sykefravær |
+| --- | --- | --- |
+| INNKALT | `OPPGAVE` «Du er innkalt til dialogmøte - vi trenger svaret ditt», lenke `{base}/sykmeldt` | Opprett samme tekst. Lukk tidligere INNKALT, NYTT_TID_STED og ENDRET. |
+| NYTT_TID_STED | `OPPGAVE` «Dialogmøtet med Nav er flyttet» | Opprett «Du har mottatt et brev om endret dialogmøte». Lukk som over. |
+| ENDRET | `OPPGAVE` «Dialogmøtet med Nav er endret» | Som NYTT_TID_STED |
+| AVLYST | `BESKJED` «Dialogmøtet med Nav er avlyst» | Opprett «Du har mottatt et brev om avlyst dialogmøte». Lukk som over. |
+| REFERAT | `BESKJED` «Du har mottatt et referat fra dialogmøte», lenke `{base}/sykmeldt/referat/{brevUuid}` | Opprett samme tekst. Lukk som over. |
+| LEST | `brukervarselInactivate` for brevet som er lest | Ingen endring |
 
 - **Lukking:** før avlysning, nytt tid/sted, endring og referat sender isdialogmote `brukervarselInactivate` for åpne INNKALT-, NYTT_TID_STED- og ENDRET-varsler.
 - **`messageType`:** behold esyfovarsels `ESYFOVARSEL_DIALOGMOTE_<TYPE>` (ENDRET blir `ESYFOVARSEL_DIALOGMOTE_ENDRET`), eller avklar nye verdier med Flex.
-- **`visibleUntil`:** esyfovarsel skjuler panelet kl. 07 på møtedagen. Møtetidspunktet viser det fram til møtet starter.
 
-## Delt microfrontend
+## Separate microfrontender
 
-`syfo-dialog` er ett kort som viser dialogmøtepanelet, møtebehovpanelet eller ingenting. Både isdialogmote og syfomotebehov skrur det av og på, og siste kommando vinner. En overflødig enable er ufarlig; en disable mens den andre trenger kortet er det ikke. Derfor:
+Den gamle `syfo-dialog`-microfrontenden viser dialogmøte eller møtebehov. Den får kjøre ferdig for eksisterende prosesser. Den nye løsningen bruker to separate ID-er:
 
-- **isdialogmote** sender enable ved innkalling, nytt tid/sted og endring, og disable ved avlysning og referat.
-- **syfomotebehov** sender enable bare når det ikke finnes et aktivt møte, og **aldri disable mens det finnes et aktivt møte**.
+- `syfo-dialogmote` for dialogmøte, med isdialogmote som produsent.
+- `syfo-motebehov` for møtebehov, med syfomotebehov som produsent.
 
-syfomotebehov må flytte før eller samtidig med isdialogmote. Samtidig må esyfovarsel slutte å la `SM_DIALOGMOTE_SVAR_MOTEBEHOV` styre kortet.
+De nye produsentene må ikke bruke `syfo-dialog` mens gamle produsenter fortsatt kan sende kommandoer. Budstikka ordner beslutninger per person og microfrontend-ID, ikke per møte. En nyere kommando kansellerer bare en ventende planlagt skjuling som ennå ikke er blitt en leveranse. Rekkefølgen mellom leveranser som allerede er laget, er ikke garantert ved retry; se [sende-varsler.md](sende-varsler.md#opprett-og-lukk). Med separate ID-er påvirker kommandoer for det ene kortet aldri det andre.
+
+Møtebehov-sporet flyttes først, med målrettet backfill av eksisterende møtebehovsynlighet. Filter og resultat må verifiseres før backfill kjøres. Dialogmøteflaten tas ikke i bruk før visning og synlighet ved flere samtidige møter er avklart i [#417](https://github.com/navikt/syfo-budstikka/issues/417). Dagens sykmeldtflater viser høyst ett dialogmøtepanel: både dialogmote-frontend (`DialogmoteData.moteinnkalling`) og microfrontenden velger det ut fra siste relevante brev, der `REFERAT_ENDRET` er utelatt, ikke fra en liste over møter. Ikke utled en regel for `visibleUntil` eller skjuling per møte fra dette dokumentet.
 
 ## Nærmeste leder
 
