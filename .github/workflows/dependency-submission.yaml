@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   submit:
-    uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/gradle-dependency-submission.yaml@346177fbc99eea4ecbbe64dad6542ab656370316 # v1.5.0
+    uses: navikt/teamesyfo-github-actions-workflows/.github/workflows/gradle-dependency-submission.yaml@a65171b42738c797df54678ead71289625a25915 # v1.6.3
     permissions:
       contents: write # Dependency submission API
     with:
