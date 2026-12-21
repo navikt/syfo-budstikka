@@ -70,7 +70,7 @@ jobs:
           echo "image_ref=$IMAGE_REPOSITORY@$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Attest and sign image (SLSA + cosign)
-        uses: nais/attest-sign@718bde5819a07316ceb62c0b4c971d9ffd2f926e # v2.1.9; internal Nav-action; preserves SLSA guarantee from nais/docker-build-push
+        uses: nais/attest-sign@537dde3388f9cc7712a0c98a21e9d10fccbca8aa # v2.1.9; internal Nav-action; preserves SLSA guarantee from nais/docker-build-push
         with:
           image_ref: ${{ steps.build-image.outputs.image_ref }}
 
