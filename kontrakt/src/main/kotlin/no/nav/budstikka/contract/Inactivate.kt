@@ -65,7 +65,7 @@ data class DittSykefravaerInactivate(
 @InternalBudstikkaWire
 sealed interface DittSykefravaer : DispatchContent
 
-/** Permanent deletion. Keep the 0.7.0 wire name and fields for queued messages and older producers. */
+/** Kafka message for permanent deletion via [Budstikka.arbeidsgivervarselDelete]. */
 @InternalBudstikkaWire
 @Serializable
 @SerialName("ArbeidsgivervarselInactivate")

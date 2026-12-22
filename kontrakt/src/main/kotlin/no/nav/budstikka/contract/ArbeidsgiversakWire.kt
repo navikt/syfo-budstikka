@@ -27,10 +27,7 @@ enum class Saksstatus { MOTTATT, UNDER_BEHANDLING, FERDIG }
 @Serializable
 enum class Arbeidsgiveroppgavetilstand { UTFOERT, UTGAATT }
 
-/**
- * A separate discriminator is essential: older readers ignore unknown fields on
- * ArbeidsgivervarselInactivate and would permanently delete the task.
- */
+/** Older Budstikka instances would ignore a status field on [ArbeidsgivervarselInactivate] and delete the task. */
 @InternalBudstikkaWire
 @Serializable
 @SerialName("ArbeidsgiveroppgaveUpdate")
