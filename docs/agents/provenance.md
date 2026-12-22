@@ -26,11 +26,11 @@ the local forms are deliberately smaller and are not synchronized copies.
 
 | Local path | Source | Revision | Local handling |
 |---|---|---|---|
-| `.github/workflows/dependenator.md` | `navikt/dependenator/templates/dependenator.md` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the local profile with the installer. |
-| `.github/workflows/dependenator.lock.yml` | `navikt/dependenator/.github/workflows/shared/dependenator.md` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Compile the pinned import with the installer. The import cache is temporary. |
-| `.github/workflows/dependency-validation.yaml` | `navikt/dependenator/templates/dependency-validation.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the validation caller for the local profile. |
-| `.github/workflows/dependenator-automerge.yaml` | `navikt/dependenator/templates/dependenator-automerge-preview.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Render the read-only preview. |
-| `.github/workflows/dependabot-automerge.yaml` | `navikt/dependenator/.github/workflows/automerge.yaml` | `0bd49b7ad4962f840b13cd263f54ae7c0f1e7bcd` | Keep the team caller and update its reusable workflow reference. |
+| `.github/workflows/dependenator.md` | `navikt/dependenator/templates/dependenator.md` | `0c4946b605f872cc4b14ee246079658ff12b1687` | Render the local profile with the installer. |
+| `.github/workflows/dependenator.lock.yml` | `navikt/dependenator/.github/workflows/shared/dependenator.md` | `0c4946b605f872cc4b14ee246079658ff12b1687` | Compile the pinned import with the installer. The import cache is temporary. |
+| `.github/workflows/dependency-validation.yaml` | `navikt/dependenator/templates/dependency-validation.yaml` | `0c4946b605f872cc4b14ee246079658ff12b1687` | Render the validation caller for the local profile. |
+| `.github/workflows/dependenator-automerge.yaml` | `navikt/dependenator/templates/dependenator-automerge-preview.yaml` | `0c4946b605f872cc4b14ee246079658ff12b1687` | Render the read-only preview. |
+| `.github/workflows/dependabot-automerge.yaml` | `navikt/dependenator/.github/workflows/automerge.yaml` | `0c4946b605f872cc4b14ee246079658ff12b1687` | Keep the team caller and update its reusable workflow reference. |
 
 ## Import rule
 
